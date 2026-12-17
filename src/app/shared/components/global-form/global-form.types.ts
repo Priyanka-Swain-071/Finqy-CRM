@@ -18,6 +18,7 @@ export interface SelectOption {
   label: string;
   value: string | number | boolean;
   hint?: string;
+  badge?: string;
   disabled?: boolean;
 }
 

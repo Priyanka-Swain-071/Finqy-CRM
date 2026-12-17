@@ -65,6 +65,7 @@ export class RolesComponent implements OnInit {
 
   readonly formOpen = signal(false);
   readonly editingRole = signal<RoleRecord | null>(null);
+  readonly selectedTeam = signal<string>('Operation');
   readonly formInitial = signal<Record<string, unknown>>({});
   readonly permModalRole = signal<RoleRecord | null>(null);
 
@@ -133,7 +134,15 @@ export class RolesComponent implements OnInit {
     const descendants = editingId ? this.getDescendantIds(editingId) : new Set<number>();
     const ancestors = editingId ? this.getAncestorIds(editingId) : new Set<number>();
     const parentCandidates = this.roles().filter((r) => r.id !== editingId && !descendants.has(r.id));
-    const childCandidates = this.roles().filter((r) => r.id !== editingId && !ancestors.has(r.id));
+    const activeTeam = this.selectedTeam();
+    const childCandidates = this.roles()
+      .filter((r) => r.id !== editingId && !ancestors.has(r.id))
+      .sort((a, b) => {
+        const aMatch = a.team === activeTeam ? 0 : 1;
+        const bMatch = b.team === activeTeam ? 0 : 1;
+        if (aMatch !== bMatch) return aMatch - bMatch;
+        return a.level - b.level;
+      });
 
     return [
       {
@@ -171,7 +180,9 @@ export class RolesComponent implements OnInit {
         type: 'multiselect',
         colSpan: 2,
         options: childCandidates.map((r) => ({
-          label: `${r.name} (currently reports to ${r.reportsToRoleName || 'None'})`,
+          label: r.name,
+          badge: r.team,
+          hint: `Reports to: ${r.reportsToRoleName || 'None'} · Level ${r.level}`,
           value: r.id,
         })),
         hint: 'Example: Set Reports To = PDD and select RTO here to insert RTO Zonal Head between RTO and PDD.',
@@ -207,6 +218,7 @@ export class RolesComponent implements OnInit {
 
   openCreate(parentRole: RoleRecord | null = null): void {
     this.editingRole.set(null);
+    this.selectedTeam.set(parentRole?.team || 'Operation');
     this.formInitial.set({
       team: parentRole?.team || 'Operation',
       reportsToRoleId: parentRole?.id ?? null,
@@ -218,6 +230,7 @@ export class RolesComponent implements OnInit {
 
   openEdit(role: RoleRecord): void {
     this.editingRole.set(role);
+    this.selectedTeam.set(role.team);
     const directChildIds = this.roles()
       .filter((r) => r.reportsToRoleId === role.id)
       .map((r) => r.id);
@@ -229,6 +242,12 @@ export class RolesComponent implements OnInit {
       permissions: role.permissions || {},
     });
     this.formOpen.set(true);
+  }
+
+  onRoleFormFieldChange(ev: FormFieldChangeEvent): void {
+    if (ev.key === 'team' && ev.value) {
+      this.selectedTeam.set(String(ev.value));
+    }
   }
 
   openPermissions(role: RoleRecord): void {

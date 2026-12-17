@@ -137,8 +137,8 @@
   subtitle="To insert a role between two existing roles (e.g. RTO Zonal Head between RTO and PDD), pick the upper role in Reports To and check the lower role(s) to move under it."
   size="lg" (closed)="formOpen.set(false)">
   <app-global-form [fields]="formFields()" [initialValue]="formInitial()" [submitting]="saving()"
-    [submitLabel]="editingRole() ? 'Update Role' : 'Create Role'" (submitted)="saveRole($event)"
-    (cancelled)="formOpen.set(false)" />
+    [submitLabel]="editingRole() ? 'Update Role' : 'Create Role'" (fieldChange)="onRoleFormFieldChange($event)"
+    (submitted)="saveRole($event)" (cancelled)="formOpen.set(false)" />
 </app-modal>
 
 <!-- Assign Role Permissions Modal -->

@@ -46,6 +46,7 @@ export class GlobalFormComponent implements OnChanges {
   form: FormGroup = this.fb.group({});
   readonly permActions: PermissionAction[] = ['Create', 'View', 'Update', 'Delete'];
   readonly revealedPasswords = signal<Record<string, boolean>>({});
+  readonly multiSearch = signal<Record<string, string>>({});
   private subs: Subscription[] = [];
   private builtKeys = '';
 
@@ -217,6 +218,34 @@ export class GlobalFormComponent implements OnChanges {
   isMultiSelected(key: string, value: unknown): boolean {
     const arr = this.form.get(key)?.value;
     return Array.isArray(arr) && arr.includes(value);
+  }
+
+  multiSelectedCount(key: string): number {
+    const arr = this.form.get(key)?.value;
+    return Array.isArray(arr) ? arr.length : 0;
+  }
+
+  setMultiSearch(key: string, term: string): void {
+    this.multiSearch.update((prev) => ({ ...prev, [key]: term }));
+  }
+
+  filteredMultiOptions(field: GlobalFormField) {
+    const opts = field.options || [];
+    const q = (this.multiSearch()[field.key] || '').trim().toLowerCase();
+    if (!q) return opts;
+    return opts.filter(
+      (o) =>
+        o.label.toLowerCase().includes(q) ||
+        (o.hint && o.hint.toLowerCase().includes(q)) ||
+        (o.badge && o.badge.toLowerCase().includes(q))
+    );
+  }
+
+  clearMultiValue(key: string): void {
+    const ctrl = this.form.get(key);
+    if (!ctrl) return;
+    ctrl.setValue([]);
+    ctrl.markAsDirty();
   }
 
   toggleMultiValue(key: string, value: unknown): void {

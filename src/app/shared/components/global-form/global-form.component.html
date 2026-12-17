@@ -27,18 +27,61 @@
       }
 
       @case ('multiselect') {
-      <div class="multiselect-box">
-        @if ((field.options || []).length === 0) {
-        <div class="multiselect-empty">No options available</div>
-        } @else {
-        @for (opt of field.options || []; track opt.value) {
-        <label class="checkbox-pill" [class.checked]="isMultiSelected(field.key, opt.value)">
-          <input type="checkbox" [checked]="isMultiSelected(field.key, opt.value)"
-            (change)="toggleMultiValue(field.key, opt.value)" />
-          <span>{{ opt.label }}</span>
-        </label>
+      <div class="ms-panel">
+        @if ((field.options || []).length > 0) {
+        <div class="ms-toolbar">
+          <div class="ms-search-wrap">
+            <app-icon name="search" [size]="14" />
+            <input
+              type="text"
+              class="ms-search"
+              placeholder="Filter roles..."
+              [value]="multiSearch()[field.key] || ''"
+              (input)="setMultiSearch(field.key, $any($event.target).value)"
+            />
+          </div>
+          <div class="ms-meta">
+            <span class="ms-count">{{ multiSelectedCount(field.key) }} selected</span>
+            @if (multiSelectedCount(field.key) > 0) {
+            <button type="button" class="ms-clear" (click)="clearMultiValue(field.key)">
+              Clear
+            </button>
+            }
+          </div>
+        </div>
         }
-        }
+
+        <div class="ms-body">
+          @if ((field.options || []).length === 0) {
+          <div class="multiselect-empty">No options available</div>
+          } @else if (filteredMultiOptions(field).length === 0) {
+          <div class="multiselect-empty">No matching options</div>
+          } @else {
+          <div class="ms-grid">
+            @for (opt of filteredMultiOptions(field); track opt.value) {
+            <label class="ms-card" [class.checked]="isMultiSelected(field.key, opt.value)">
+              <input
+                type="checkbox"
+                class="ms-checkbox"
+                [checked]="isMultiSelected(field.key, opt.value)"
+                (change)="toggleMultiValue(field.key, opt.value)"
+              />
+              <div class="ms-copy">
+                <div class="ms-top">
+                  <span class="ms-label">{{ opt.label }}</span>
+                  @if (opt.badge) {
+                  <span class="ms-badge" [attr.data-team]="opt.badge">{{ opt.badge }}</span>
+                  }
+                </div>
+                @if (opt.hint) {
+                <div class="ms-hint">{{ opt.hint }}</div>
+                }
+              </div>
+            </label>
+            }
+          </div>
+          }
+        </div>
       </div>
       }
 
