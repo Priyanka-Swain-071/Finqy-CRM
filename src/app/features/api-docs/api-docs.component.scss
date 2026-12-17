@@ -1,0 +1,43 @@
+.docs-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 20px;
+}
+@media (max-width: 960px) {
+  .docs-grid { grid-template-columns: 1fr; }
+}
+.schema-list, .ep-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.schema-card, .ep-row {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+}
+.schema-name { font-weight: 700; font-size: 0.92rem; color: var(--primary); }
+.schema-card p { margin: 4px 0 6px; font-size: 0.82rem; color: var(--text-secondary); }
+code {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--text-main);
+}
+.ep-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.auth-tag {
+  margin-left: auto;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.ep-desc {
+  margin-top: 6px;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}

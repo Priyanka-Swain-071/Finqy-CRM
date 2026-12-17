@@ -1,0 +1,70 @@
+.user-cell {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #4f46e5, #0ea5e9);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 0.78rem;
+  flex-shrink: 0;
+}
+.u-name { font-weight: 600; color: var(--text-main); }
+.u-sub { font-size: 0.76rem; color: var(--text-muted); }
+
+.role-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.team-label { font-size: 0.74rem; color: var(--text-muted); }
+
+.map-cell {
+  display: flex;
+  flex-direction: column;
+  strong { font-weight: 600; font-size: 0.85rem; }
+  small { font-size: 0.74rem; color: var(--text-muted); }
+}
+.muted { color: var(--text-muted); font-size: 0.82rem; }
+
+.actions-cell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.d-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+
+  label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+  span {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--text-main);
+  }
+}

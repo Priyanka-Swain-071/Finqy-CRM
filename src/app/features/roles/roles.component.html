@@ -1,0 +1,241 @@
+<div class="page-header">
+  <div>
+    <h1 class="page-title">
+      <app-icon name="git-branch" [size]="24" />
+      Role Master &amp; Hierarchy
+    </h1>
+    <p class="page-subtitle">
+      Roles are pure data. Insert roles anywhere in the chain and hierarchy levels recalculate automatically.
+    </p>
+  </div>
+  <button type="button" class="btn btn-primary" (click)="openCreate()">
+    <app-icon name="plus" [size]="16" />
+    Create Role
+  </button>
+</div>
+
+<!-- Visual Reporting Hierarchy Tree -->
+<div class="card tree-card">
+  <div class="card-header">
+    <div>
+      <h3>Live Reporting Hierarchy Tree</h3>
+      <p class="sub-text">
+        Levels are computed bottom-up (Leaf = L1, Parent = 1 + max child level). Click any node to edit.
+      </p>
+    </div>
+    <button type="button" class="btn btn-secondary btn-sm" (click)="loadRoles()">
+      <app-icon name="refresh" [size]="14" />
+      Refresh
+    </button>
+  </div>
+  <div class="card-body tree-canvas">
+    @for (root of treeRoots(); track root.id) {
+      <ng-container *ngTemplateOutlet="roleNodeTpl; context: { $implicit: root, depth: 0 }" />
+    }
+  </div>
+</div>
+
+<ng-template #roleNodeTpl let-node let-depth="depth">
+  <div class="tree-branch" [style.margin-left.px]="depth > 0 ? 28 : 0">
+    <button type="button" class="role-node" (click)="openEdit(node)">
+      <div class="node-left">
+        <span class="level-pill">L{{ node.level }}</span>
+        <div>
+          <div class="node-title">
+            <strong>{{ node.name }}</strong>
+            <app-status-badge
+              [label]="node.team"
+              [tone]="node.team === 'Sales' ? 'primary' : node.team === 'Operation' ? 'info' : 'neutral'"
+              [dot]="false"
+            />
+            @if (node.isAdmin) {
+              <app-status-badge label="Admin" tone="warning" [dot]="false" />
+            }
+            @if (node.isHr) {
+              <app-status-badge label="HR" tone="success" [dot]="false" />
+            }
+          </div>
+          <div class="node-meta">
+            Reports to: {{ node.reportsToRoleName || 'None (Top)' }} · {{ node.userCount }} user(s) · {{ permissionSummaryCount(node.permissions) }} permission(s)
+          </div>
+        </div>
+      </div>
+      <span class="edit-hint">Edit</span>
+    </button>
+
+    @if (node.children && node.children.length > 0) {
+      <div class="node-children">
+        @for (child of node.children; track child.id) {
+          <ng-container
+            *ngTemplateOutlet="roleNodeTpl; context: { $implicit: child, depth: depth + 1 }"
+          />
+        }
+      </div>
+    }
+  </div>
+</ng-template>
+
+<!-- Flat Roles Table -->
+<div class="table-section">
+  <app-data-table
+    [columns]="columns"
+    [rows]="roles()"
+    [loading]="loading()"
+    searchPlaceholder="Search role or team..."
+  >
+    <ng-template appTableCell="name" let-row="row">
+      <div class="name-col">
+        <strong>{{ row.name }}</strong>
+        @if (row.isAdmin) {
+          <app-status-badge label="Admin Panel" tone="warning" [dot]="false" />
+        }
+        @if (row.isHr) {
+          <app-status-badge label="HR Verify" tone="success" [dot]="false" />
+        }
+      </div>
+    </ng-template>
+
+    <ng-template appTableCell="team" let-row="row">
+      <app-status-badge
+        [label]="row.team"
+        [tone]="row.team === 'Sales' ? 'primary' : row.team === 'Operation' ? 'info' : 'neutral'"
+        [dot]="false"
+      />
+    </ng-template>
+
+    <ng-template appTableCell="level" let-row="row">
+      <span class="level-pill">Level {{ row.level }}</span>
+    </ng-template>
+
+    <ng-template appTableCell="reportsToRoleName" let-row="row">
+      <span>{{ row.reportsToRoleName || 'None (Top)' }}</span>
+    </ng-template>
+
+    <ng-template appTableCell="permissions" let-row="row">
+      <div class="perm-pills">
+        @for (entry of permissionEntries(row.permissions); track entry.module) {
+          <span class="perm-pill">
+            <strong>{{ entry.module }}:</strong> {{ entry.shortActions }}
+          </span>
+        } @empty {
+          <span class="muted-perm">None</span>
+        }
+      </div>
+    </ng-template>
+
+    <ng-template appTableCell="isActive" let-row="row">
+      <app-status-badge
+        [label]="row.isActive ? 'Active' : 'Inactive'"
+        [tone]="row.isActive ? 'success' : 'danger'"
+      />
+    </ng-template>
+
+    <ng-template appTableCell="actions" let-row="row">
+      <div class="actions-cell">
+        <button type="button" class="btn btn-secondary btn-xs" (click)="openPermissions(row)">
+          <app-icon name="shield-check" [size]="13" /> Permissions
+        </button>
+        <button type="button" class="btn btn-secondary btn-xs" (click)="openEdit(row)">
+          <app-icon name="edit" [size]="13" /> Edit
+        </button>
+        <button
+          type="button"
+          class="btn btn-xs"
+          [class.btn-danger-soft]="row.isActive"
+          [class.btn-secondary]="!row.isActive"
+          (click)="toggleStatus(row)"
+        >
+          {{ row.isActive ? 'Deactivate' : 'Activate' }}
+        </button>
+      </div>
+    </ng-template>
+  </app-data-table>
+</div>
+
+<!-- Create / Edit Role Modal -->
+<app-modal
+  [open]="formOpen()"
+  [title]="editingRole() ? 'Edit Role: ' + editingRole()!.name : 'Create / Insert Role'"
+  subtitle="To insert a role between two existing roles (e.g. RTO Zonal Head between RTO and PDD), pick the upper role in Reports To and check the lower role(s) to move under it."
+  size="lg"
+  (closed)="formOpen.set(false)"
+>
+  <app-global-form
+    [fields]="formFields()"
+    [initialValue]="formInitial()"
+    [submitting]="saving()"
+    [submitLabel]="editingRole() ? 'Update Role' : 'Create Role'"
+    (submitted)="saveRole($event)"
+    (cancelled)="formOpen.set(false)"
+  />
+</app-modal>
+
+<!-- Assign Role Permissions Modal -->
+<app-modal
+  [open]="!!permModalRole()"
+  [title]="'Assign Permissions: ' + (permModalRole()?.name || '')"
+  subtitle="Stored as JSON with module as key and actions (Create, View, Update, Delete) as value."
+  size="lg"
+  (closed)="permModalRole.set(null)"
+>
+  @if (permModalRole(); as pRole) {
+    <app-global-form
+      [fields]="permOnlyFields()"
+      [initialValue]="{ permissions: pRole.permissions || {} }"
+      [submitting]="saving()"
+      submitLabel="Save Permissions"
+      (submitted)="saveRolePermissions($event)"
+      (cancelled)="permModalRole.set(null)"
+    />
+  }
+</app-modal>
+
+<!-- Reporting Manager Reassignment Modal -->
+<app-modal
+  [open]="!!reassignConflict()"
+  title="Reassign Reporting Managers Required"
+  subtitle="Changing this role's parent affects existing users. Assign each user a manager holding the new parent role so no reporting lines break."
+  size="md"
+  (closed)="reassignConflict.set(null)"
+>
+  @if (reassignConflict(); as conflict) {
+    <div class="reassign-alert">{{ conflict.error }}</div>
+
+    <div class="reassign-list">
+      @for (u of conflict.affectedUsers; track u.id) {
+        <div class="reassign-row">
+          <div>
+            <strong>{{ u.name }}</strong>
+            <div class="u-sub">
+              {{ u.email }} · Current: {{ u.reporting_to_name || 'None' }}
+            </div>
+          </div>
+          <select
+            class="reassign-select"
+            [ngModel]="reassignMap()[u.id] || ''"
+            (ngModelChange)="setReassignment(u.id, $event)"
+          >
+            <option value="">Select New Manager</option>
+            @for (mgr of conflict.candidateManagers; track mgr.id) {
+              <option [value]="mgr.id">{{ mgr.name }} ({{ mgr.role_name }})</option>
+            }
+          </select>
+        </div>
+      }
+    </div>
+
+    <div class="reassign-footer">
+      <button type="button" class="btn btn-secondary" (click)="reassignConflict.set(null)">
+        Cancel
+      </button>
+      <button
+        type="button"
+        class="btn btn-primary"
+        [disabled]="saving()"
+        (click)="confirmReassignments()"
+      >
+        Apply Reassignments &amp; Save Role
+      </button>
+    </div>
+  }
+</app-modal>

@@ -7,10 +7,6 @@ import { ConfirmDialogComponent } from './shared/components/confirm-dialog/confi
   selector: 'app-root',
   standalone: true,
   imports: [RouterOutlet, ToastContainerComponent, ConfirmDialogComponent],
-  template: `
-    <router-outlet />
-    <app-toast-container />
-    <app-confirm-dialog />
-  `,
+  templateUrl: './app.component.html',
 })
 export class AppComponent {}

@@ -1,0 +1,201 @@
+<div class="app-layout">
+  @if (mobileMenuOpen()) {
+    <div class="mobile-backdrop" (click)="mobileMenuOpen.set(false)"></div>
+  }
+
+  <!-- Sidebar -->
+  <aside class="sidebar" [class.open]="mobileMenuOpen()">
+    <div class="brand">
+      <div class="brand-logo">
+        <app-icon name="sparkles" [size]="20" />
+      </div>
+      <div>
+        <div class="brand-name">NexusAdmin</div>
+        <div class="brand-sub">Hierarchy & Access</div>
+      </div>
+    </div>
+
+    <nav class="nav-scroll">
+      <div class="nav-section-label">Workspace</div>
+      @for (item of workspaceNav(); track item.route) {
+        <a
+          [routerLink]="item.route"
+          routerLinkActive="active"
+          class="nav-link"
+          (click)="mobileMenuOpen.set(false)"
+        >
+          <app-icon [name]="item.icon" [size]="18" />
+          <span>{{ item.label }}</span>
+        </a>
+      }
+
+      @if (adminNav().length > 0) {
+        <div class="nav-section-label">Administration</div>
+        @for (item of adminNav(); track item.route) {
+          <a
+            [routerLink]="item.route"
+            routerLinkActive="active"
+            class="nav-link"
+            (click)="mobileMenuOpen.set(false)"
+          >
+            <app-icon [name]="item.icon" [size]="18" />
+            <span>{{ item.label }}</span>
+          </a>
+        }
+      }
+
+      <div class="nav-section-label">Documentation</div>
+      <a
+        routerLink="/api-docs"
+        routerLinkActive="active"
+        class="nav-link"
+        (click)="mobileMenuOpen.set(false)"
+      >
+        <app-icon name="book-open" [size]="18" />
+        <span>API & DB Schema</span>
+      </a>
+    </nav>
+
+    @if (auth.currentUser(); as user) {
+      <div class="sidebar-footer">
+        <div class="user-pill">
+          <div class="avatar">{{ initials(user.name) }}</div>
+          <div class="user-info">
+            <div class="user-name">{{ user.name }}</div>
+            <div class="user-role">{{ user.roleName }} · {{ user.team }}</div>
+          </div>
+        </div>
+        <button type="button" class="logout-btn" (click)="logout()" title="Sign out">
+          <app-icon name="log-out" [size]="17" />
+        </button>
+      </div>
+    }
+  </aside>
+
+  <!-- Main Column -->
+  <div class="main-column">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button
+          type="button"
+          class="menu-toggle"
+          (click)="mobileMenuOpen.set(!mobileMenuOpen())"
+          aria-label="Toggle navigation"
+        >
+          <app-icon name="menu" [size]="20" />
+        </button>
+
+        @if (auth.currentUser(); as user) {
+          <div class="context-pills">
+            <app-status-badge [label]="user.roleName" tone="primary" [dot]="false" />
+            @if (user.cityName) {
+              <app-status-badge [label]="'City: ' + user.cityName" tone="info" [dot]="false" />
+            } @else if (user.locationName) {
+              <app-status-badge [label]="'Hub: ' + user.locationName" tone="info" [dot]="false" />
+            }
+            @if (user.isHr) {
+              <app-status-badge label="HR Verifier" tone="success" />
+            }
+          </div>
+        }
+      </div>
+
+      <div class="topbar-right">
+        <!-- Quick Persona Switcher for testing all roles easily -->
+        <div class="dropdown-wrap">
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            (click)="togglePersonaMenu()"
+          >
+            <app-icon name="users" [size]="15" />
+            <span>Switch Persona</span>
+            <app-icon name="chevron-down" [size]="14" />
+          </button>
+
+          @if (personaMenuOpen()) {
+            <div class="dropdown-panel persona-panel animate-in">
+              <div class="dropdown-head">
+                <span>Demo Persona Switcher</span>
+                <small>Password&#64;123</small>
+              </div>
+              <div class="dropdown-list">
+                @for (acc of activeDemoAccounts(); track acc.id) {
+                  <button
+                    type="button"
+                    class="persona-item"
+                    [class.current]="acc.id === auth.currentUser()?.id"
+                    (click)="switchPersona(acc)"
+                  >
+                    <div>
+                      <div class="p-name">{{ acc.name }}</div>
+                      <div class="p-meta">
+                        {{ acc.roleName }} · {{ acc.cityName || acc.locationName || acc.team }}
+                      </div>
+                    </div>
+                    @if (acc.id === auth.currentUser()?.id) {
+                      <app-status-badge label="Active" tone="success" />
+                    }
+                  </button>
+                }
+              </div>
+            </div>
+          }
+        </div>
+
+        <!-- Notifications Bell -->
+        <div class="dropdown-wrap">
+          <button
+            type="button"
+            class="icon-btn"
+            (click)="toggleNotifications()"
+            aria-label="Notifications"
+          >
+            <app-icon name="bell" [size]="19" />
+            @if (auth.unreadNotifications() > 0) {
+              <span class="notif-badge">{{ auth.unreadNotifications() }}</span>
+            }
+          </button>
+
+          @if (notifOpen()) {
+            <div class="dropdown-panel notif-panel animate-in">
+              <div class="dropdown-head">
+                <span>Notifications</span>
+                <button
+                  type="button"
+                  class="link-btn"
+                  (click)="markAllRead()"
+                  [disabled]="notifications().length === 0"
+                >
+                  Mark all read
+                </button>
+              </div>
+              <div class="dropdown-list">
+                @if (notifications().length === 0) {
+                  <div class="notif-empty">No notifications yet.</div>
+                } @else {
+                  @for (n of notifications(); track n.id) {
+                    <button
+                      type="button"
+                      class="notif-item"
+                      [class.unread]="!n.isRead"
+                      (click)="openNotification(n)"
+                    >
+                      <div class="notif-title">{{ n.title }}</div>
+                      <div class="notif-msg">{{ n.message }}</div>
+                      <div class="notif-time">{{ n.createdAt }}</div>
+                    </button>
+                  }
+                }
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+    </header>
+
+    <main class="page-content" (click)="closeDropdowns()">
+      <router-outlet />
+    </main>
+  </div>
+</div>

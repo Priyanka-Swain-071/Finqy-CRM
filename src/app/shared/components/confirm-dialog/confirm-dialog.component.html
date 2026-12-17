@@ -1,0 +1,62 @@
+@if (modalService.dialog(); as dlg) {
+  <div class="dialog-backdrop" (click)="modalService.close(false)">
+    <div class="dialog-box animate-in" (click)="$event.stopPropagation()">
+      <div class="dialog-header">
+        <div class="dialog-icon" [class]="'icon-' + (dlg.variant || 'primary')">
+          <app-icon
+            [name]="dlg.variant === 'danger' || dlg.variant === 'warning' ? 'alert-triangle' : 'info'"
+            [size]="22"
+          />
+        </div>
+        <div>
+          <h3>{{ dlg.title }}</h3>
+          <p>{{ dlg.message }}</p>
+        </div>
+      </div>
+
+      @if (dlg.blockingUsers && dlg.blockingUsers.length > 0) {
+        <div class="blocking-panel">
+          <div class="blocking-title">
+            Mapped Users Blocking This Action ({{ dlg.blockingUsers.length }})
+          </div>
+          <div class="blocking-list">
+            @for (u of dlg.blockingUsers; track u.id) {
+              <div class="blocking-item">
+                <div>
+                  <div class="user-name">{{ u.name }}</div>
+                  <div class="user-email">{{ u.email }}</div>
+                </div>
+                <div class="user-meta">
+                  @if (u.roleName) {
+                    <app-status-badge [label]="u.roleName" tone="primary" [dot]="false" />
+                  }
+                  <app-status-badge
+                    [label]="u.isActive === false ? 'Inactive' : 'Active'"
+                    [tone]="u.isActive === false ? 'neutral' : 'success'"
+                  />
+                </div>
+              </div>
+            }
+          </div>
+        </div>
+      }
+
+      <div class="dialog-actions">
+        @if (!dlg.alertOnly) {
+          <button type="button" class="btn btn-secondary" (click)="modalService.close(false)">
+            {{ dlg.cancelText || 'Cancel' }}
+          </button>
+        }
+        <button
+          type="button"
+          class="btn"
+          [class.btn-danger]="dlg.variant === 'danger'"
+          [class.btn-primary]="dlg.variant !== 'danger'"
+          (click)="modalService.close(true)"
+        >
+          {{ dlg.confirmText || 'Confirm' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}

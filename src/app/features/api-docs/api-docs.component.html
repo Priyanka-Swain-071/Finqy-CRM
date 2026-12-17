@@ -1,0 +1,50 @@
+<div class="page-header">
+  <div>
+    <h1 class="page-title">
+      <app-icon name="book-open" [size]="24" />
+      API Documentation &amp; Database Schema
+    </h1>
+    <p class="page-subtitle">
+      MySQL 8.0 migrations (<code>server/migrations/001_initial.sql</code>), seed data (<code>server/seed.js</code>), and REST API contracts.
+    </p>
+  </div>
+</div>
+
+<div class="docs-grid">
+  <div class="card">
+    <div class="card-header">
+      <h3>Database Tables &amp; Constraints</h3>
+    </div>
+    <div class="card-body schema-list">
+      @for (t of tables; track t.name) {
+        <div class="schema-card">
+          <div class="schema-name">{{ t.name }}</div>
+          <p>{{ t.summary }}</p>
+          <code>{{ t.columns }}</code>
+        </div>
+      }
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3>REST API Endpoints</h3>
+    </div>
+    <div class="card-body ep-list">
+      @for (ep of endpoints; track ep.path + ep.method) {
+        <div class="ep-row">
+          <div class="ep-top">
+            <app-status-badge
+              [label]="ep.method"
+              [tone]="ep.method === 'GET' ? 'info' : ep.method === 'POST' ? 'success' : 'warning'"
+              [dot]="false"
+            />
+            <code>{{ ep.path }}</code>
+            <span class="auth-tag">{{ ep.auth }}</span>
+          </div>
+          <div class="ep-desc">{{ ep.desc }}</div>
+        </div>
+      }
+    </div>
+  </div>
+</div>

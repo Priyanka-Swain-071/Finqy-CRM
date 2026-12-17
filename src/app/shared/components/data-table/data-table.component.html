@@ -1,0 +1,184 @@
+<div class="table-shell card">
+  @if (showToolbar()) {
+    <div class="table-toolbar">
+      <div class="toolbar-left">
+        @if (searchable()) {
+          <div class="search-box">
+            <app-icon name="search" [size]="16" />
+            <input
+              type="text"
+              [placeholder]="searchPlaceholder()"
+              [ngModel]="searchQuery()"
+              (ngModelChange)="onSearchChange($event)"
+            />
+            @if (searchQuery()) {
+              <button type="button" class="clear-search" (click)="onSearchChange('')">
+                <app-icon name="x" [size]="14" />
+              </button>
+            }
+          </div>
+        }
+
+        @for (f of filters(); track f.key) {
+          @if (f.type === 'date') {
+            <div class="filter-item">
+              <label class="filter-label">{{ f.label }}</label>
+              <input
+                type="date"
+                class="filter-select"
+                [ngModel]="filterValues()[f.key] || ''"
+                (ngModelChange)="onFilterChange(f.key, $event)"
+              />
+            </div>
+          } @else {
+            <select
+              class="filter-select"
+              [ngModel]="filterValues()[f.key] || ''"
+              (ngModelChange)="onFilterChange(f.key, $event)"
+              [attr.aria-label]="f.label"
+            >
+              <option value="">All {{ f.label }}</option>
+              @for (opt of f.options || []; track opt.value) {
+                <option [value]="opt.value">{{ opt.label }}</option>
+              }
+            </select>
+          }
+        }
+
+        @if (hasActiveFilters()) {
+          <button type="button" class="btn btn-ghost btn-sm" (click)="clearAllFilters()">
+            Reset
+          </button>
+        }
+      </div>
+
+      <div class="toolbar-right">
+        <ng-content select="[table-actions]" />
+      </div>
+    </div>
+  }
+
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead>
+        <tr>
+          @for (col of columns(); track col.key) {
+            <th
+              [style.width]="col.width || null"
+              [class.text-right]="col.align === 'right'"
+              [class.text-center]="col.align === 'center'"
+              [class.sortable]="col.sortable"
+              (click)="col.sortable && toggleSort(col.key)"
+            >
+              <span class="th-inner">
+                {{ col.label }}
+                @if (col.sortable && sortKey() === col.key) {
+                  <span class="sort-indicator">{{ sortDir() === 'asc' ? '↑' : '↓' }}</span>
+                }
+              </span>
+            </th>
+          }
+        </tr>
+      </thead>
+
+      <tbody>
+        @if (loading()) {
+          @for (sk of [1, 2, 3, 4, 5]; track sk) {
+            <tr class="skeleton-row">
+              @for (col of columns(); track col.key) {
+                <td><div class="skeleton-bar"></div></td>
+              }
+            </tr>
+          }
+        } @else if (displayedRows().length === 0) {
+          <tr>
+            <td [attr.colspan]="columns().length" class="empty-cell">
+              <div class="empty-state">
+                <div class="empty-icon">
+                  <app-icon name="search" [size]="24" />
+                </div>
+                <div class="empty-title">{{ emptyTitle() }}</div>
+                <div class="empty-desc">{{ emptyMessage() }}</div>
+              </div>
+            </td>
+          </tr>
+        } @else {
+          @for (row of displayedRows(); track trackRow($index, row)) {
+            <tr
+              [class.clickable]="rowClickable()"
+              (click)="rowClickable() && rowClicked.emit(row)"
+            >
+              @for (col of columns(); track col.key) {
+                <td
+                  [class.text-right]="col.align === 'right'"
+                  [class.text-center]="col.align === 'center'"
+                >
+                  @if (getTemplate(col.key); as tpl) {
+                    <ng-container
+                      *ngTemplateOutlet="tpl; context: { $implicit: row, row: row, value: row[col.key] }"
+                    />
+                  } @else {
+                    {{ row[col.key] ?? '—' }}
+                  }
+                </td>
+              }
+            </tr>
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+
+  @if (paginated() && effectiveTotal() > 0) {
+    <div class="table-pagination">
+      <div class="pagination-info">
+        Showing <strong>{{ rangeStart() }}–{{ rangeEnd() }}</strong> of
+        <strong>{{ effectiveTotal() }}</strong> records
+      </div>
+
+      <div class="pagination-controls">
+        <select
+          class="page-size-select"
+          [ngModel]="currentPageSize()"
+          (ngModelChange)="onPageSizeChange($event)"
+          aria-label="Rows per page"
+        >
+          @for (size of [5, 10, 20, 50]; track size) {
+            <option [ngValue]="size">{{ size }} / page</option>
+          }
+        </select>
+
+        <div class="page-buttons">
+          <button
+            type="button"
+            class="page-btn"
+            [disabled]="currentPage() <= 1"
+            (click)="goToPage(currentPage() - 1)"
+          >
+            <app-icon name="chevron-left" [size]="15" />
+          </button>
+
+          @for (p of visiblePages(); track p) {
+            <button
+              type="button"
+              class="page-btn"
+              [class.active]="p === currentPage()"
+              (click)="goToPage(p)"
+            >
+              {{ p }}
+            </button>
+          }
+
+          <button
+            type="button"
+            class="page-btn"
+            [disabled]="currentPage() >= totalPages()"
+            (click)="goToPage(currentPage() + 1)"
+          >
+            <app-icon name="chevron-right" [size]="15" />
+          </button>
+        </div>
+      </div>
+    </div>
+  }
+</div>

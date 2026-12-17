@@ -1,0 +1,238 @@
+<div class="page-header">
+  <div>
+    <h1 class="page-title">
+      <app-icon name="network" [size]="24" />
+      My Team &amp; Downline Visibility
+    </h1>
+    <p class="page-subtitle">
+      @if (auth.isAdmin()) {
+        Admin Scope: Viewing all teams and reporting hierarchies.
+      } @else {
+        Manager Scope: Viewing yourself and everyone below you in the reporting chain (server-enforced).
+      }
+    </p>
+  </div>
+
+  <div class="tabs-bar">
+    <button
+      type="button"
+      class="tab-btn"
+      [class.active]="viewMode() === 'tree'"
+      (click)="viewMode.set('tree')"
+    >
+      Expandable Tree
+    </button>
+    <button
+      type="button"
+      class="tab-btn"
+      [class.active]="viewMode() === 'list'"
+      (click)="viewMode.set('list')"
+    >
+      Flat List
+    </button>
+  </div>
+</div>
+
+<!-- Server-Enforced URL Scope Error Alert -->
+@if (scopeError()) {
+  <div class="scope-error-card animate-in">
+    <div class="err-icon"><app-icon name="lock" [size]="22" /></div>
+    <div class="err-copy">
+      <h3>Server Access Denied (HTTP 403)</h3>
+      <p>{{ scopeError() }}</p>
+    </div>
+    <button type="button" class="btn btn-secondary btn-sm" (click)="clearDetailSelection()">
+      Back to My Team
+    </button>
+  </div>
+}
+
+<!-- Selected Downline Member Detail Drawer/Card -->
+@if (selectedMember(); as detail) {
+  <div class="card detail-card animate-in">
+    <div class="card-header">
+      <div>
+        <h3>{{ detail.user.name }}</h3>
+        <p class="sub-text">
+          {{ detail.user.roleName }} · {{ detail.user.team }} · {{ detail.user.mappedLabel }}
+        </p>
+      </div>
+      <button type="button" class="btn btn-secondary btn-sm" (click)="clearDetailSelection()">
+        Close Detail
+      </button>
+    </div>
+    <div class="card-body detail-grid">
+      <div class="d-box"><label>Email</label><span>{{ detail.user.email }}</span></div>
+      <div class="d-box"><label>Phone</label><span>{{ detail.user.phone }}</span></div>
+      <div class="d-box"><label>Reporting Manager</label><span>{{ detail.user.reportingToName || 'Top Level' }}</span></div>
+      <div class="d-box"><label>Downline Size</label><span>{{ detail.totalSubordinates }} subordinate(s)</span></div>
+    </div>
+  </div>
+}
+
+<!-- Headcount & Active/Inactive Summary -->
+@if (teamData(); as data) {
+  <div class="summary-strip">
+    <div class="sum-card total">
+      <span class="s-label">Total in Scope</span>
+      <strong class="s-val">{{ data.counts.total }}</strong>
+      <small>{{ data.counts.active }} active · {{ data.counts.inactive }} inactive</small>
+    </div>
+
+    @for (rc of data.counts.byRole; track rc.roleId) {
+      <div class="sum-card">
+        <span class="s-label">{{ rc.roleName }} ({{ rc.team }})</span>
+        <strong class="s-val">{{ rc.total }}</strong>
+        <small class="s-split">
+          <span class="ok">{{ rc.active }} active</span> ·
+          <span class="off">{{ rc.inactive }} inactive</span>
+        </small>
+      </div>
+    }
+  </div>
+
+  <!-- Filter Bar for Tree + List -->
+  <div class="card filter-bar">
+    <input
+      type="text"
+      class="f-input"
+      placeholder="Search name, email or phone..."
+      [ngModel]="search()"
+      (ngModelChange)="search.set($event); loadTeam()"
+    />
+
+    <select class="f-select" [ngModel]="roleFilter()" (ngModelChange)="roleFilter.set($event); loadTeam()">
+      <option value="">All Roles</option>
+      @for (r of roles(); track r.id) {
+        <option [value]="r.id">{{ r.name }} ({{ r.team }})</option>
+      }
+    </select>
+
+    <select class="f-select" [ngModel]="cityFilter()" (ngModelChange)="cityFilter.set($event); loadTeam()">
+      <option value="">All Cities</option>
+      @for (c of cities(); track c.id) {
+        <option [value]="c.id">{{ c.name }}</option>
+      }
+    </select>
+
+    <select class="f-select" [ngModel]="locationFilter()" (ngModelChange)="locationFilter.set($event); loadTeam()">
+      <option value="">All Locations</option>
+      @for (l of locations(); track l.id) {
+        <option [value]="l.id">{{ l.name }}</option>
+      }
+    </select>
+
+    <select class="f-select" [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event); loadTeam()">
+      <option value="">All Status</option>
+      <option value="active">Active</option>
+      <option value="inactive">Inactive</option>
+    </select>
+  </div>
+
+  @if (viewMode() === 'tree') {
+    <div class="card">
+      <div class="card-header">
+        <h3>Reporting Downline Tree</h3>
+        <span class="sub-text">Click any user to inspect their profile via /my-team/:id</span>
+      </div>
+      <div class="card-body tree-container">
+        @for (node of data.tree; track node.id) {
+          <ng-container *ngTemplateOutlet="teamNodeTpl; context: { $implicit: node, depth: 0 }" />
+        } @empty {
+          <div class="empty-msg">No team members found in your scope.</div>
+        }
+      </div>
+    </div>
+
+    <ng-template #teamNodeTpl let-node let-depth="depth">
+      <div class="t-branch">
+        <div class="t-card" [class.dimmed]="node.matchesFilter === false">
+          <div class="t-left">
+            @if (node.children && node.children.length > 0) {
+              <button
+                type="button"
+                class="expand-btn"
+                (click)="toggleNode(node.id)"
+                [attr.aria-label]="isExpanded(node.id) ? 'Collapse' : 'Expand'"
+              >
+                <app-icon
+                  [name]="isExpanded(node.id) ? 'chevron-down' : 'chevron-right'"
+                  [size]="16"
+                />
+              </button>
+            } @else {
+              <span class="leaf-spacer"></span>
+            }
+
+            <div class="t-avatar">{{ initials(node.name) }}</div>
+            <div>
+              <div class="t-name-row">
+                <strong>{{ node.name }}</strong>
+                <app-status-badge [label]="node.roleName" tone="primary" [dot]="false" />
+                <app-status-badge
+                  [label]="node.isActive ? 'Active' : 'Inactive'"
+                  [tone]="node.isActive ? 'success' : 'danger'"
+                />
+              </div>
+              <div class="t-sub">
+                {{ node.mappedLabel }} · Reports to: {{ node.reportingToName || 'Top Level' }}
+              </div>
+            </div>
+          </div>
+
+          <button type="button" class="btn btn-secondary btn-xs" (click)="openMember(node.id)">
+            <app-icon name="eye" [size]="13" />
+            Open
+          </button>
+        </div>
+
+        @if (node.children && node.children.length > 0 && isExpanded(node.id)) {
+          <div class="t-children">
+            @for (child of node.children; track child.id) {
+              <ng-container
+                *ngTemplateOutlet="teamNodeTpl; context: { $implicit: child, depth: depth + 1 }"
+              />
+            }
+          </div>
+        }
+      </div>
+    </ng-template>
+  } @else {
+    <app-data-table
+      [columns]="columns"
+      [rows]="data.flatList"
+      [loading]="loading()"
+      [showToolbar]="false"
+      [rowClickable]="true"
+      (rowClicked)="openMember($event.id)"
+    >
+      <ng-template appTableCell="name" let-row="row">
+        <div>
+          <strong>{{ row.name }}</strong>
+          <div class="t-sub">{{ row.email }}</div>
+        </div>
+      </ng-template>
+      <ng-template appTableCell="roleName" let-row="row">
+        <app-status-badge [label]="row.roleName + ' (' + row.team + ')'" tone="primary" [dot]="false" />
+      </ng-template>
+      <ng-template appTableCell="reportingToName" let-row="row">
+        <span>{{ row.reportingToName || 'Top Level' }}</span>
+      </ng-template>
+      <ng-template appTableCell="isActive" let-row="row">
+        <app-status-badge
+          [label]="row.isActive ? 'Active' : 'Inactive'"
+          [tone]="row.isActive ? 'success' : 'danger'"
+        />
+      </ng-template>
+      <ng-template appTableCell="actions" let-row="row">
+        <button
+          type="button"
+          class="btn btn-secondary btn-xs"
+          (click)="$event.stopPropagation(); openMember(row.id)"
+        >
+          Open
+        </button>
+      </ng-template>
+    </app-data-table>
+  }
+}

@@ -1,0 +1,26 @@
+@if (open()) {
+  <div class="modal-backdrop" (click)="closeOnBackdrop() && closed.emit()">
+    <div
+      class="modal-container animate-in"
+      [class]="'modal-' + size()"
+      (click)="$event.stopPropagation()"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title">{{ title() }}</h3>
+          @if (subtitle()) {
+            <p class="modal-subtitle">{{ subtitle() }}</p>
+          }
+        </div>
+        <button type="button" class="modal-close" (click)="closed.emit()" aria-label="Close modal">
+          <app-icon name="x" [size]="18" />
+        </button>
+      </div>
+      <div class="modal-body">
+        <ng-content />
+      </div>
+    </div>
+  </div>
+}

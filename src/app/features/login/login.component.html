@@ -1,0 +1,119 @@
+<div class="login-page">
+  <div class="hero-panel">
+    <div class="hero-content">
+      <div class="hero-badge">
+        <app-icon name="sparkles" [size]="16" />
+        <span>Angular 19 · Enterprise Admin Panel</span>
+      </div>
+      <h1>User, Location &amp; Dynamic Role Hierarchy</h1>
+      <p class="hero-lead">
+        Manage multi-tier sales and operations teams, city-to-location lead routing,
+        downline-scoped visibility, and HR-verified portal ID activations.
+      </p>
+
+      <div class="feature-list">
+        <div class="feature-item">
+          <div class="f-icon"><app-icon name="git-branch" [size]="18" /></div>
+          <div>
+            <strong>Data-Driven Role Tree</strong>
+            <span>Insert roles anywhere in the chain with automatic level recalculation.</span>
+          </div>
+        </div>
+        <div class="feature-item">
+          <div class="f-icon"><app-icon name="target" [size]="18" /></div>
+          <div>
+            <strong>City → Location Lead Routing</strong>
+            <span>Operations users automatically see leads matching their mapped hub.</span>
+          </div>
+        </div>
+        <div class="feature-item">
+          <div class="f-icon"><app-icon name="shield-check" [size]="18" /></div>
+          <div>
+            <strong>HR Portal ID Verification</strong>
+            <span>Managers request activation for downlines; HR approves with audit trail.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="auth-panel">
+    <div class="auth-card animate-in">
+      <div class="auth-head">
+        <h2>Sign in to NexusAdmin</h2>
+        <p>Enter your credentials or choose a demo persona below.</p>
+      </div>
+
+      <form [formGroup]="form" (ngSubmit)="onSubmit()" class="login-form">
+        <div class="field">
+          <label for="login-email">Email Address</label>
+          <input
+            id="login-email"
+            type="email"
+            formControlName="email"
+            placeholder="admin@company.com"
+          />
+        </div>
+
+        <div class="field">
+          <label for="login-pwd">Password</label>
+          <div class="pwd-wrap">
+            <input
+              id="login-pwd"
+              [type]="showPwd() ? 'text' : 'password'"
+              formControlName="password"
+              placeholder="Enter password"
+            />
+            <button type="button" class="eye-btn" (click)="showPwd.set(!showPwd())">
+              <app-icon [name]="showPwd() ? 'eye-off' : 'eye'" [size]="16" />
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary login-btn" [disabled]="loading()">
+          @if (loading()) {
+            Signing in...
+          } @else {
+            <app-icon name="lock" [size]="16" />
+            Sign In
+          }
+        </button>
+      </form>
+
+      @if (accounts().length > 0) {
+        <div class="demo-section">
+          <div class="demo-title">
+            <span>Quick Demo Sign-In</span>
+            <code>Password&#64;123</code>
+          </div>
+          <div class="demo-grid">
+            @for (acc of accounts(); track acc.id) {
+              <button
+                type="button"
+                class="demo-chip"
+                [class.inactive-chip]="!acc.isActive"
+                (click)="quickFill(acc)"
+                [title]="acc.isActive ? 'Click to sign in' : 'Inactive user (testing login block)'"
+              >
+                <div class="chip-top">
+                  <strong>{{ acc.name }}</strong>
+                  <app-status-badge
+                    [label]="acc.roleName"
+                    [tone]="acc.isAdmin ? 'primary' : acc.isHr ? 'success' : 'info'"
+                    [dot]="false"
+                  />
+                </div>
+                <div class="chip-sub">
+                  {{ acc.email }}
+                  @if (!acc.isActive) {
+                    · <em>Inactive</em>
+                  }
+                </div>
+              </button>
+            }
+          </div>
+        </div>
+      }
+    </div>
+  </div>
+</div>

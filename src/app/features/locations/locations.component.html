@@ -1,0 +1,197 @@
+<div class="page-header">
+  <div>
+    <h1 class="page-title">
+      <app-icon name="map-pin" [size]="24" />
+      Location Master
+    </h1>
+    <p class="page-subtitle">
+      Manage States, Cities, and Locations. Every city maps to one location hub; deactivation is blocked if users are mapped.
+    </p>
+  </div>
+
+  <button type="button" class="btn btn-primary" (click)="openAdd()">
+    <app-icon name="plus" [size]="16" />
+    @switch (activeTab()) {
+      @case ('cities') { Add City }
+      @case ('locations') { Add Location }
+      @case ('states') { Add State }
+    }
+  </button>
+</div>
+
+<div class="tabs-wrap">
+  <div class="tabs-bar">
+    <button
+      type="button"
+      class="tab-btn"
+      [class.active]="activeTab() === 'cities'"
+      (click)="activeTab.set('cities')"
+    >
+      Cities ({{ cities().length }})
+    </button>
+    <button
+      type="button"
+      class="tab-btn"
+      [class.active]="activeTab() === 'locations'"
+      (click)="activeTab.set('locations')"
+    >
+      Locations ({{ locations().length }})
+    </button>
+    <button
+      type="button"
+      class="tab-btn"
+      [class.active]="activeTab() === 'states'"
+      (click)="activeTab.set('states')"
+    >
+      States ({{ states().length }})
+    </button>
+  </div>
+</div>
+
+@if (activeTab() === 'cities') {
+  <app-data-table
+    [columns]="cityColumns"
+    [rows]="cities()"
+    [loading]="loading()"
+    searchPlaceholder="Search city, state or location..."
+  >
+    <ng-template appTableCell="name" let-row="row">
+      <strong>{{ row.name }}</strong>
+    </ng-template>
+    <ng-template appTableCell="locationName" let-row="row">
+      <app-status-badge [label]="row.locationName" tone="info" [dot]="false" />
+    </ng-template>
+    <ng-template appTableCell="userCount" let-row="row">
+      <span>{{ row.userCount }} mapped user(s)</span>
+    </ng-template>
+    <ng-template appTableCell="isActive" let-row="row">
+      <app-status-badge
+        [label]="row.isActive ? 'Active' : 'Inactive'"
+        [tone]="row.isActive ? 'success' : 'danger'"
+      />
+    </ng-template>
+    <ng-template appTableCell="actions" let-row="row">
+      <div class="actions-cell">
+        <button type="button" class="btn btn-secondary btn-xs" (click)="editCity(row)">
+          <app-icon name="edit" [size]="13" /> Edit
+        </button>
+        <button
+          type="button"
+          class="btn btn-xs"
+          [class.btn-danger-soft]="row.isActive"
+          [class.btn-secondary]="!row.isActive"
+          (click)="toggleCity(row)"
+        >
+          {{ row.isActive ? 'Deactivate' : 'Activate' }}
+        </button>
+      </div>
+    </ng-template>
+  </app-data-table>
+}
+
+@if (activeTab() === 'locations') {
+  <app-data-table
+    [columns]="locationColumns"
+    [rows]="locations()"
+    [loading]="loading()"
+    searchPlaceholder="Search location hub..."
+  >
+    <ng-template appTableCell="name" let-row="row">
+      <div>
+        <strong>{{ row.name }}</strong>
+        @if (row.description) {
+          <div class="sub-line">{{ row.description }}</div>
+        }
+      </div>
+    </ng-template>
+    <ng-template appTableCell="cities" let-row="row">
+      <div class="city-chips">
+        @for (c of row.cities; track c.id) {
+          <span class="city-chip">{{ c.name }}</span>
+        } @empty {
+          <span class="muted">No cities linked</span>
+        }
+      </div>
+    </ng-template>
+    <ng-template appTableCell="userCount" let-row="row">
+      <span>{{ row.userCount }} ops user(s)</span>
+    </ng-template>
+    <ng-template appTableCell="isActive" let-row="row">
+      <app-status-badge
+        [label]="row.isActive ? 'Active' : 'Inactive'"
+        [tone]="row.isActive ? 'success' : 'danger'"
+      />
+    </ng-template>
+    <ng-template appTableCell="actions" let-row="row">
+      <div class="actions-cell">
+        <button type="button" class="btn btn-secondary btn-xs" (click)="editLocation(row)">
+          <app-icon name="edit" [size]="13" /> Edit
+        </button>
+        <button
+          type="button"
+          class="btn btn-xs"
+          [class.btn-danger-soft]="row.isActive"
+          [class.btn-secondary]="!row.isActive"
+          (click)="toggleLocation(row)"
+        >
+          {{ row.isActive ? 'Deactivate' : 'Activate' }}
+        </button>
+      </div>
+    </ng-template>
+  </app-data-table>
+}
+
+@if (activeTab() === 'states') {
+  <app-data-table
+    [columns]="stateColumns"
+    [rows]="states()"
+    [loading]="loading()"
+    searchPlaceholder="Search state..."
+  >
+    <ng-template appTableCell="name" let-row="row">
+      <strong>{{ row.name }}</strong>
+    </ng-template>
+    <ng-template appTableCell="code" let-row="row">
+      <code>{{ row.code || '—' }}</code>
+    </ng-template>
+    <ng-template appTableCell="isActive" let-row="row">
+      <app-status-badge
+        [label]="row.isActive ? 'Active' : 'Inactive'"
+        [tone]="row.isActive ? 'success' : 'danger'"
+      />
+    </ng-template>
+    <ng-template appTableCell="actions" let-row="row">
+      <div class="actions-cell">
+        <button type="button" class="btn btn-secondary btn-xs" (click)="editState(row)">
+          <app-icon name="edit" [size]="13" /> Edit
+        </button>
+        <button
+          type="button"
+          class="btn btn-xs"
+          [class.btn-danger-soft]="row.isActive"
+          [class.btn-secondary]="!row.isActive"
+          (click)="toggleState(row)"
+        >
+          {{ row.isActive ? 'Deactivate' : 'Activate' }}
+        </button>
+      </div>
+    </ng-template>
+  </app-data-table>
+}
+
+<!-- Shared Modal + Global Form for State / Location / City -->
+<app-modal
+  [open]="modalOpen()"
+  [title]="modalTitle()"
+  [subtitle]="modalSubtitle()"
+  size="md"
+  (closed)="modalOpen.set(false)"
+>
+  <app-global-form
+    [fields]="activeFormFields()"
+    [initialValue]="formInitial()"
+    [submitting]="saving()"
+    (submitted)="saveEntity($event)"
+    (cancelled)="modalOpen.set(false)"
+  />
+</app-modal>

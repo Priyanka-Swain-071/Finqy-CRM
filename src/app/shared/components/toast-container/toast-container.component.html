@@ -1,0 +1,32 @@
+<div class="toast-viewport" role="region" aria-label="Notifications">
+  @for (toast of toastService.toasts(); track toast.id) {
+    <div class="toast-card" [class]="'toast-' + toast.type" role="alert">
+      <div class="toast-icon">
+        @switch (toast.type) {
+          @case ('success') { <app-icon name="check-circle" [size]="20" /> }
+          @case ('error') { <app-icon name="alert-triangle" [size]="20" /> }
+          @case ('warning') { <app-icon name="alert-triangle" [size]="20" /> }
+          @case ('info') { <app-icon name="info" [size]="20" /> }
+        }
+      </div>
+      <div class="toast-content">
+        <div class="toast-title">{{ toast.title }}</div>
+        @if (toast.message) {
+          <div class="toast-message">{{ toast.message }}</div>
+        }
+      </div>
+      <button
+        type="button"
+        class="toast-close"
+        (click)="toastService.dismiss(toast.id)"
+        aria-label="Dismiss notification"
+      >
+        <app-icon name="x" [size]="15" />
+      </button>
+      <div
+        class="toast-progress"
+        [style.animation-duration.ms]="toast.durationMs"
+      ></div>
+    </div>
+  }
+</div>

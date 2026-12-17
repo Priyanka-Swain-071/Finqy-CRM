@@ -1,0 +1,30 @@
+.tabs-wrap {
+  margin-bottom: 18px;
+}
+.actions-cell {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.sub-line {
+  font-size: 0.77rem;
+  color: var(--text-muted);
+}
+.city-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.city-chip {
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+.muted {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}

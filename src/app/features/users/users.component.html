@@ -1,0 +1,147 @@
+<div class="page-header">
+  <div>
+    <h1 class="page-title">
+      <app-icon name="users" [size]="24" />
+      User Management
+    </h1>
+    <p class="page-subtitle">
+      Create, edit, search, filter, and deactivate users across Sales, Operation, and System teams.
+    </p>
+  </div>
+  <button type="button" class="btn btn-primary" (click)="openCreate()">
+    <app-icon name="plus" [size]="16" />
+    Add New User
+  </button>
+</div>
+
+<app-data-table
+  [columns]="columns"
+  [rows]="users()"
+  [loading]="loading()"
+  [serverSide]="true"
+  [totalItems]="total()"
+  [page]="page()"
+  [pageSize]="pageSize()"
+  [filters]="filters()"
+  searchPlaceholder="Search by name, email or phone..."
+  emptyTitle="No matching users"
+  emptyMessage="Try clearing filters or add a new user."
+  (stateChange)="onTableChange($event)"
+>
+  <ng-template appTableCell="name" let-row="row">
+    <div class="user-cell">
+      <div class="avatar">{{ initials(row.name) }}</div>
+      <div>
+        <div class="u-name">{{ row.name }}</div>
+        <div class="u-sub">{{ row.email }} · {{ row.phone }}</div>
+      </div>
+    </div>
+  </ng-template>
+
+  <ng-template appTableCell="role" let-row="row">
+    <div class="role-cell">
+      <app-status-badge
+        [label]="row.roleName"
+        [tone]="row.isAdmin ? 'primary' : row.isHr ? 'success' : 'info'"
+        [dot]="false"
+      />
+      <span class="team-label">{{ row.team }} · L{{ row.roleLevel }}</span>
+    </div>
+  </ng-template>
+
+  <ng-template appTableCell="mapping" let-row="row">
+    @if (row.team === 'Sales') {
+      <div class="map-cell">
+        <strong>{{ row.cityName || '—' }}</strong>
+        @if (row.derivedLocationName) {
+          <small>Hub: {{ row.derivedLocationName }}</small>
+        }
+      </div>
+    } @else if (row.team === 'Operation') {
+      <div class="map-cell">
+        <strong>{{ row.locationName || '—' }}</strong>
+        <small>Operation Hub</small>
+      </div>
+    } @else {
+      <span class="muted">System Wide</span>
+    }
+  </ng-template>
+
+  <ng-template appTableCell="reportingTo" let-row="row">
+    <span>{{ row.reportingToName || 'Top Level (None)' }}</span>
+  </ng-template>
+
+  <ng-template appTableCell="status" let-row="row">
+    <app-status-badge
+      [label]="row.isActive ? 'Active' : 'Inactive'"
+      [tone]="row.isActive ? 'success' : 'danger'"
+    />
+  </ng-template>
+
+  <ng-template appTableCell="actions" let-row="row">
+    <div class="actions-cell">
+      <button type="button" class="btn btn-secondary btn-xs" (click)="openView(row)">
+        <app-icon name="eye" [size]="13" />
+        View
+      </button>
+      <button type="button" class="btn btn-secondary btn-xs" (click)="openEdit(row)">
+        <app-icon name="edit" [size]="13" />
+        Edit
+      </button>
+      <button
+        type="button"
+        class="btn btn-xs"
+        [class.btn-danger-soft]="row.isActive"
+        [class.btn-secondary]="!row.isActive"
+        (click)="toggleStatus(row)"
+      >
+        <app-icon name="power" [size]="13" />
+        {{ row.isActive ? 'Deactivate' : 'Activate' }}
+      </button>
+    </div>
+  </ng-template>
+</app-data-table>
+
+<!-- Create / Edit User Modal -->
+<app-modal
+  [open]="formOpen()"
+  [title]="editingUser() ? 'Edit User: ' + editingUser()!.name : 'Create New User'"
+  subtitle="Sales users map to a City; Operation users map to a Location; Reporting To is restricted to the parent role."
+  size="lg"
+  (closed)="formOpen.set(false)"
+>
+  <app-global-form
+    [fields]="formFields()"
+    [initialValue]="formInitial()"
+    [submitting]="saving()"
+    [submitLabel]="editingUser() ? 'Update User' : 'Create User'"
+    (fieldChange)="onFormFieldChange($event)"
+    (submitted)="saveUser($event)"
+    (cancelled)="formOpen.set(false)"
+  />
+</app-modal>
+
+<!-- View User Modal -->
+<app-modal
+  [open]="!!viewingUser()"
+  [title]="viewingUser()?.name || 'User Profile'"
+  subtitle="Full user record and reporting assignment"
+  size="md"
+  (closed)="viewingUser.set(null)"
+>
+  @if (viewingUser(); as u) {
+    <div class="detail-grid">
+      <div class="d-item"><label>Email</label><span>{{ u.email }}</span></div>
+      <div class="d-item"><label>Phone</label><span>{{ u.phone }}</span></div>
+      <div class="d-item"><label>Team &amp; Role</label><span>{{ u.team }} · {{ u.roleName }} (Level {{ u.roleLevel }})</span></div>
+      <div class="d-item"><label>Reporting Manager</label><span>{{ u.reportingToName || 'None' }}</span></div>
+      <div class="d-item"><label>Mapped City</label><span>{{ u.cityName || 'N/A' }}</span></div>
+      <div class="d-item"><label>Mapped / Linked Location</label><span>{{ u.derivedLocationName || 'N/A' }}</span></div>
+      <div class="d-item">
+        <label>Portal Status</label>
+        <app-status-badge [label]="u.isActive ? 'Active' : 'Inactive'" [tone]="u.isActive ? 'success' : 'danger'" />
+      </div>
+      <div class="d-item"><label>Created</label><span>{{ u.createdAt }}</span></div>
+    </div>
+  }
+</app-modal>
