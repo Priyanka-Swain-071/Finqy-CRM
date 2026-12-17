@@ -1,0 +1,41 @@
+# NexusAdmin — Angular 19 User, Location & Role Management Panel
+
+Full-stack **Angular 19** + **Node.js / Express / SQLite** admin panel implementing user management, state-city-location masters, data-driven role hierarchy, lead visibility lookup, downline-scoped team visibility, and HR-verified portal ID activation requests.
+
+## Quick Start
+
+```bash
+# 1. Install dependencies
+npm install
+
+# 2. Run database migrations & seed initial data (auto-runs on server boot as well)
+npm run migrate
+npm run seed
+
+# 3. Start both API (port 3000) and Angular 19 UI (port 4200 with /api proxy)
+npm run dev
+```
+
+Open `http://localhost:4200` in your browser.
+
+### Demo Accounts (Password: `Password@123`)
+- **Admin**: `admin@company.com` (Full admin panel access)
+- **HR Verifier**: `hr@company.com` (HR Activation Queue)
+- **Sales Managers**: `bh@company.com`, `zh@company.com`, `rh1@company.com`, `am1@company.com`, `am2@company.com`
+- **Sales Reps**: `tm1@company.com` (Mumbai → Location 1), `tm2@company.com` (Pune, initially **Inactive** for activation demo), `tm3@company.com` (Bengaluru → Location 2)
+- **Operation Users**: `rto.west@company.com` (Location 1 - West Hub), `rto.south@company.com` (Location 2 - South Hub)
+
+## Global UI Architecture (`src/app/shared/components/`)
+- **`GlobalFormComponent` (`app-global-form`)**: Config-driven reactive form with dynamic field visibility/disabling, password eye-toggle, select/multiselect/toggle/textarea inputs, and inline validation.
+- **`DataTableComponent` (`app-data-table`)**: Reusable enterprise table with search, filter dropdowns, sortable columns, custom `@ContentChildren` cell templates, skeleton loaders, empty states, and client/server-side pagination.
+- **`ToastContainerComponent` (`ToastService`)**: Animated floating notifications (`success`, `error`, `warning`, `info`) with progress bar.
+- **`ConfirmDialogComponent` (`ModalService`) & `ModalComponent` (`app-modal`)**: Confirmation modals and blocking dependency alerts (showing mapped users blocking city/location deactivation).
+
+## Testing
+```bash
+# Run backend API integration tests (migrations, seed, auth, hierarchy, downline scope, HR workflow)
+npm run test:api
+
+# Build Angular 19 production bundle
+npm run build
+```
