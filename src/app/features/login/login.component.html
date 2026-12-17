@@ -44,8 +44,8 @@
         <p>Enter your credentials to access your workspace.</p>
       </div>
 
-      <form [formGroup]="form" (ngSubmit)="onSubmit()" class="login-form">
-        <div class="field">
+      <form [formGroup]="form" (ngSubmit)="onSubmit()" class="login-form" novalidate>
+        <div class="field" [class.has-error]="hasFieldError('email')">
           <label for="login-email">Email Address</label>
           <input
             id="login-email"
@@ -53,9 +53,12 @@
             formControlName="email"
             placeholder="admin@company.com"
           />
+          @if (hasFieldError('email')) {
+            <div class="field-error">{{ getFieldError('email') }}</div>
+          }
         </div>
 
-        <div class="field">
+        <div class="field" [class.has-error]="hasFieldError('password')">
           <label for="login-pwd">Password</label>
           <div class="pwd-wrap">
             <input
@@ -68,6 +71,9 @@
               <app-icon [name]="showPwd() ? 'eye-off' : 'eye'" [size]="16" />
             </button>
           </div>
+          @if (hasFieldError('password')) {
+            <div class="field-error">{{ getFieldError('password') }}</div>
+          }
         </div>
 
         <button type="submit" class="btn btn-primary login-btn" [disabled]="loading()">

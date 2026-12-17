@@ -24,7 +24,7 @@ export class LoginComponent implements OnInit {
 
   readonly form = this.fb.nonNullable.group({
     email: ['admin@company.com', [Validators.required, Validators.email]],
-    password: ['Password@123', [Validators.required]],
+    password: ['Password@123', [Validators.required, Validators.pattern(/\S/)]],
   });
 
   ngOnInit(): void {
@@ -33,9 +33,34 @@ export class LoginComponent implements OnInit {
     }
   }
 
+  hasFieldError(field: 'email' | 'password'): boolean {
+    const ctrl = this.form.controls[field];
+    return Boolean(ctrl.invalid && (ctrl.touched || ctrl.dirty));
+  }
+
+  getFieldError(field: 'email' | 'password'): string {
+    const ctrl = this.form.controls[field];
+    if (!ctrl.errors) return '';
+    if (field === 'email') {
+      if (ctrl.errors['required']) return 'Email address is required.';
+      if (ctrl.errors['email']) return 'Please enter a valid email address.';
+    }
+    if (field === 'password') {
+      if (ctrl.errors['required'] || ctrl.errors['pattern']) return 'Password is required.';
+    }
+    return 'Invalid input.';
+  }
+
   async onSubmit(): Promise<void> {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
+      const emailErr = this.getFieldError('email');
+      const pwdErr = this.getFieldError('password');
+      const message =
+        emailErr && pwdErr
+          ? 'Please enter both email address and password.'
+          : emailErr || pwdErr || 'Please check your login credentials.';
+      this.toast.error('Validation Error', message);
       return;
     }
     this.loading.set(true);

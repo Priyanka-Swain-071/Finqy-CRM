@@ -17,6 +17,7 @@ import {
 } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import { PermissionAction, RolePermissions } from '../../../core/models/types';
+import { ToastService } from '../../../core/services/toast.service';
 import { FormFieldChangeEvent, GlobalFormField } from './global-form.types';
 import { IconComponent } from '../icon/icon.component';
 
@@ -29,6 +30,7 @@ import { IconComponent } from '../icon/icon.component';
 })
 export class GlobalFormComponent implements OnChanges {
   private readonly fb = inject(FormBuilder);
+  private readonly toast = inject(ToastService);
 
   readonly fields = input.required<GlobalFormField[]>();
   readonly initialValue = input<Record<string, unknown>>({});
@@ -293,6 +295,15 @@ export class GlobalFormComponent implements OnChanges {
     this.syncDynamicFieldStates();
     if (this.form.invalid) {
       this.form.markAllAsTouched();
+      const firstInvalid = this.fields().find((f) => {
+        if (this.isHidden(f)) return false;
+        const c = this.form.get(f.key);
+        return Boolean(c && c.invalid);
+      });
+      const msg = firstInvalid
+        ? `${firstInvalid.label}: ${this.getErrorMessage(firstInvalid)}`
+        : 'Please fill in all required fields before submitting.';
+      this.toast.error('Validation Error', msg);
       return;
     }
     this.submitted.emit(this.form.getRawValue());
