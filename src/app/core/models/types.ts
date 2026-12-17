@@ -145,6 +145,8 @@ export interface MyTeamResponse {
   };
 }
 
+export type LeadOpsStatus = 'Pending RTO' | 'Pending Checker' | 'Checker Approved' | 'Rejected';
+
 export interface LeadRecord {
   id: number;
   lead_code: string;
@@ -153,14 +155,46 @@ export interface LeadRecord {
   product_name: string;
   amount: number;
   stage: string;
+  ops_status: LeadOpsStatus;
   owner_user_id: number;
   owner_name: string;
   owner_role_name: string;
+  city_id: number | null;
   city_name: string | null;
   state_name: string | null;
+  location_id: number | null;
   location_name: string | null;
+  created_by_name?: string | null;
+  rto_actor_name?: string | null;
+  rto_action_at?: string | null;
+  rto_remark?: string | null;
+  checker_actor_name?: string | null;
+  checker_action_at?: string | null;
+  checker_remark?: string | null;
   visibilityReason: string;
   created_at: string;
+}
+
+export interface LeadSalesUserSummary {
+  id: number;
+  name: string;
+  email: string;
+  roleName: string;
+  roleLevel?: number;
+  reportingToName?: string | null;
+  cityId: number | null;
+  cityName: string | null;
+  locationId?: number | null;
+  locationName: string | null;
+  isActive: boolean;
+}
+
+export interface LeadCityOption {
+  id: number;
+  name: string;
+  stateName: string;
+  locationId: number;
+  locationName: string;
 }
 
 export interface LeadVisibilityLookup {
@@ -170,8 +204,19 @@ export interface LeadVisibilityLookup {
     email: string;
     roleName: string;
     team: TeamType;
+    cityId: number | null;
+    cityName: string | null;
     isActive: boolean;
   } | null;
+  salesReportingChain: Array<{
+    id: number;
+    name: string;
+    email: string;
+    roleName: string;
+    team: TeamType;
+    cityName: string | null;
+    isActive: boolean;
+  }>;
   city: {
     id: number;
     name: string;

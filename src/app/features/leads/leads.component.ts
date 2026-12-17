@@ -1,17 +1,28 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
-import { LeadRecord, LeadVisibilityLookup } from '../../core/models/types';
+import {
+  LeadCityOption,
+  LeadOpsStatus,
+  LeadRecord,
+  LeadSalesUserSummary,
+  LeadVisibilityLookup,
+} from '../../core/models/types';
 import { DataTableComponent } from '../../shared/components/data-table/data-table.component';
 import { TableCellDirective, TableColumn } from '../../shared/components/data-table/data-table.types';
 import { GlobalFormComponent } from '../../shared/components/global-form/global-form.component';
-import { GlobalFormField } from '../../shared/components/global-form/global-form.types';
+import { FormFieldChangeEvent, GlobalFormField } from '../../shared/components/global-form/global-form.types';
 import { ModalComponent } from '../../shared/components/modal/modal.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { IconComponent } from '../../shared/components/icon/icon.component';
+
+interface PendingOpsAction {
+  lead: LeadRecord;
+  action: 'rto_verify' | 'checker_approve' | 'reject';
+}
 
 @Component({
   selector: 'app-leads',
@@ -31,16 +42,18 @@ import { IconComponent } from '../../shared/components/icon/icon.component';
       <div>
         <h1 class="page-title">
           <app-icon name="target" [size]="24" />
-          Lead Visibility Rule &amp; Explorer
+          Lead Punch &amp; Visibility Explorer
         </h1>
         <p class="page-subtitle">
-          Reusable lookup: <strong>Sales User → City → Location → Operation Users</strong>. Switch personas in the top bar to see Location-based visibility live.
+          B2B Lead Punch flow: <strong>Sales (TM → AM → RH)</strong> and <strong>City → Location → Operations (RTO → Checker)</strong>.
         </p>
       </div>
-      <button type="button" class="btn btn-primary" (click)="openCreateLead()">
-        <app-icon name="plus" [size]="16" />
-        Add Demo Lead
-      </button>
+      @if (canPunchLead()) {
+        <button type="button" class="btn btn-primary" (click)="openCreateLead()">
+          <app-icon name="plus" [size]="16" />
+          Punch Lead
+        </button>
+      }
     </div>
 
     <!-- Reusable Lookup Explorer -->
@@ -49,21 +62,35 @@ import { IconComponent } from '../../shared/components/icon/icon.component';
         <div>
           <h3>Reusable Visibility Lookup Simulator</h3>
           <p class="sub-text">
-            Select any Sales user to trace which Operation users can see their leads.
+            Select a Sales user &amp; punched City to trace Sales reporting managers (AM / RH) and Location-matched Operations (RTO → Checker).
           </p>
         </div>
 
-        <select
-          class="sales-select"
-          [ngModel]="selectedSalesId()"
-          (ngModelChange)="runLookup($event)"
-        >
-          @for (su of salesUsers(); track su.id) {
-            <option [value]="su.id">
-              {{ su.name }} ({{ su.roleName }} · {{ su.cityName || 'No City' }})
-            </option>
-          }
-        </select>
+        <div class="sim-controls">
+          <select
+            class="sales-select"
+            [ngModel]="selectedSalesId()"
+            (ngModelChange)="onSimulatorSalesChange($event)"
+          >
+            @for (su of salesUsers(); track su.id) {
+              <option [ngValue]="su.id">
+                {{ su.name }} ({{ su.roleName }} · {{ su.cityName || 'No City' }})
+              </option>
+            }
+          </select>
+
+          <select
+            class="sales-select"
+            [ngModel]="selectedLookupCityId()"
+            (ngModelChange)="onSimulatorCityChange($event)"
+          >
+            @for (c of cities(); track c.id) {
+              <option [ngValue]="c.id">
+                City: {{ c.name }} ({{ c.locationName }})
+              </option>
+            }
+          </select>
+        </div>
       </div>
 
       @if (lookup(); as lk) {
@@ -76,15 +103,27 @@ import { IconComponent } from '../../shared/components/icon/icon.component';
             </div>
             <div class="chain-arrow">→</div>
             <div class="chain-step">
-              <span class="c-label">2. Mapped City</span>
+              <span class="c-label">2. Sales Reporting Line</span>
+              <strong>
+                @if (lk.salesReportingChain.length > 0) {
+                  {{ formatChain(lk.salesReportingChain) }}
+                } @else {
+                  Top Level
+                }
+              </strong>
+              <small>Reporting managers see this lead</small>
+            </div>
+            <div class="chain-arrow">→</div>
+            <div class="chain-step">
+              <span class="c-label">3. Punched City</span>
               <strong>{{ lk.city?.name || 'None' }}</strong>
               <small>{{ lk.city?.stateName || '' }}</small>
             </div>
             <div class="chain-arrow">→</div>
             <div class="chain-step highlight">
-              <span class="c-label">3. Linked Location Hub</span>
+              <span class="c-label">4. Linked Location Hub</span>
               <strong>{{ lk.location?.name || 'None' }}</strong>
-              <small>Decides Operation access</small>
+              <small>Routes to RTO → Checker</small>
             </div>
           </div>
 
@@ -98,7 +137,7 @@ import { IconComponent } from '../../shared/components/icon/icon.component';
                 <div class="op-row">
                   <div>
                     <strong>{{ op.name }}</strong>
-                    <small>{{ op.email }} · {{ op.role_name }}</small>
+                    <small>{{ op.email }} · {{ op.role_name }} ({{ opStageHint(op.role_name) }})</small>
                   </div>
                   <app-status-badge [label]="op.location_name" tone="success" [dot]="false" />
                 </div>
@@ -136,7 +175,7 @@ import { IconComponent } from '../../shared/components/icon/icon.component';
       [loading]="loading()"
       searchPlaceholder="Search visible leads..."
       emptyTitle="No leads visible for your account"
-      emptyMessage="Operation users only see leads whose sales owner's city links to their mapped location."
+      emptyMessage="Sales users see their own and downline leads; Operations users see leads whose punched city links to their assigned location."
     >
       <ng-template appTableCell="lead_code" let-row="row">
         <code>{{ row.lead_code }}</code>
@@ -152,38 +191,113 @@ import { IconComponent } from '../../shared/components/icon/icon.component';
       </ng-template>
       <ng-template appTableCell="owner_name" let-row="row">
         <div>
-          <strong>{{ row.owner_name }}</strong>
-          <div class="sub-line">{{ row.city_name }} → {{ row.location_name }}</div>
+          <strong>{{ row.owner_name }} ({{ row.owner_role_name }})</strong>
+          <div class="sub-line">{{ row.city_name || '—' }} → {{ row.location_name || '—' }}</div>
         </div>
       </ng-template>
-      <ng-template appTableCell="stage" let-row="row">
-        <app-status-badge [label]="row.stage" tone="primary" [dot]="false" />
+      <ng-template appTableCell="ops_status" let-row="row">
+        <div class="ops-status-cell">
+          <app-status-badge
+            [label]="row.ops_status"
+            [tone]="opsTone(row.ops_status)"
+            [dot]="true"
+          />
+          @if (row.rto_actor_name) {
+            <div class="sub-line">RTO: {{ row.rto_actor_name }}</div>
+          }
+          @if (row.checker_actor_name) {
+            <div class="sub-line">Checker: {{ row.checker_actor_name }}</div>
+          }
+        </div>
       </ng-template>
       <ng-template appTableCell="visibilityReason" let-row="row">
         <span class="reason-pill">{{ row.visibilityReason }}</span>
       </ng-template>
+      <ng-template appTableCell="actions" let-row="row">
+        <div class="actions-cell">
+          @if (canRtoVerify(row)) {
+            <button
+              type="button"
+              class="btn btn-primary btn-xs"
+              (click)="openOpsAction(row, 'rto_verify')"
+            >
+              RTO Verify → Checker
+            </button>
+          }
+          @if (canCheckerApprove(row)) {
+            <button
+              type="button"
+              class="btn btn-primary btn-xs"
+              (click)="openOpsAction(row, 'checker_approve')"
+            >
+              Checker Approve
+            </button>
+          }
+          @if (canReject(row)) {
+            <button
+              type="button"
+              class="btn btn-danger-soft btn-xs"
+              (click)="openOpsAction(row, 'reject')"
+            >
+              Reject
+            </button>
+          }
+          @if (!canRtoVerify(row) && !canCheckerApprove(row) && !canReject(row)) {
+            <span class="muted-act">—</span>
+          }
+        </div>
+      </ng-template>
     </app-data-table>
 
+    <!-- Punch Lead Modal -->
     <app-modal
       [open]="createOpen()"
-      title="Create Demo Lead"
-      subtitle="Assign a lead to a Sales user and test visibility across Operation Locations."
+      title="Punch New Lead"
+      subtitle="Select Sales Owner and Lead City. Lead will be visible to reporting AM/RH and Location-mapped RTO → Checker."
       size="md"
       (closed)="createOpen.set(false)"
     >
       <app-global-form
+        #leadForm
         [fields]="leadFields()"
-        [initialValue]="{ stage: 'New', amount: 750000 }"
+        [initialValue]="leadInitial()"
         [submitting]="saving()"
-        submitLabel="Create Lead"
+        submitLabel="Punch Lead"
+        (fieldChange)="onLeadFormFieldChange($event)"
         (submitted)="createLead($event)"
         (cancelled)="createOpen.set(false)"
       />
+    </app-modal>
+
+    <!-- Ops Action Modal (RTO Verify / Checker Approve / Reject) -->
+    <app-modal
+      [open]="!!pendingOpsAction()"
+      [title]="opsModalTitle()"
+      [subtitle]="opsModalSubtitle()"
+      size="sm"
+      (closed)="pendingOpsAction.set(null)"
+    >
+      @if (pendingOpsAction(); as act) {
+        <app-global-form
+          [fields]="opsActionFields()"
+          [initialValue]="{ remark: '' }"
+          [submitting]="saving()"
+          [submitLabel]="opsSubmitLabel()"
+          (submitted)="submitOpsAction($event)"
+          (cancelled)="pendingOpsAction.set(null)"
+        />
+      }
     </app-modal>
   `,
   styles: `
     .lookup-card { margin-bottom: 24px; }
     .sub-text { margin: 2px 0 0; font-size: 0.82rem; color: var(--text-muted); }
+
+    .sim-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
 
     .sales-select {
       padding: 9px 12px;
@@ -192,18 +306,18 @@ import { IconComponent } from '../../shared/components/icon/icon.component';
       background: var(--bg-surface);
       font-size: 0.86rem;
       font-weight: 600;
-      min-width: 260px;
+      min-width: 240px;
     }
 
     .chain-strip {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
       margin-bottom: 20px;
     }
     .chain-step {
-      flex: 1 1 180px;
+      flex: 1 1 170px;
       padding: 13px 16px;
       border-radius: 12px;
       background: var(--bg-subtle);
@@ -216,8 +330,8 @@ import { IconComponent } from '../../shared/components/icon/icon.component';
         background: var(--primary-soft);
         border-color: #c7d2fe;
       }
-      strong { font-size: 0.95rem; }
-      small { font-size: 0.77rem; color: var(--text-muted); }
+      strong { font-size: 0.9rem; }
+      small { font-size: 0.75rem; color: var(--text-muted); }
     }
     .c-label {
       font-size: 0.7rem;
@@ -278,7 +392,13 @@ import { IconComponent } from '../../shared/components/icon/icon.component';
       small { display: block; font-size: 0.74rem; color: var(--text-muted); }
     }
     .empty-op { font-size: 0.8rem; color: var(--text-muted); }
-    .sub-line { font-size: 0.76rem; color: var(--text-muted); }
+    .sub-line { font-size: 0.75rem; color: var(--text-muted); }
+    .ops-status-cell {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 3px;
+    }
     .reason-pill {
       font-size: 0.78rem;
       color: var(--text-secondary);
@@ -288,6 +408,16 @@ import { IconComponent } from '../../shared/components/icon/icon.component';
       border: 1px solid var(--border);
       display: inline-block;
     }
+    .actions-cell {
+      display: flex;
+      justify-content: flex-end;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .muted-act {
+      color: var(--text-muted);
+      font-size: 0.8rem;
+    }
   `,
 })
 export class LeadsComponent implements OnInit {
@@ -295,41 +425,46 @@ export class LeadsComponent implements OnInit {
   readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
 
+  readonly leadForm = viewChild<GlobalFormComponent>('leadForm');
+
   readonly leads = signal<LeadRecord[]>([]);
-  readonly salesUsers = signal<
-    Array<{
-      id: number;
-      name: string;
-      email: string;
-      roleName: string;
-      cityName: string | null;
-      locationName: string | null;
-      isActive: boolean;
-    }>
-  >([]);
+  readonly salesUsers = signal<LeadSalesUserSummary[]>([]);
+  readonly assignableSalesUsers = signal<LeadSalesUserSummary[]>([]);
+  readonly cities = signal<LeadCityOption[]>([]);
+
   readonly selectedSalesId = signal<number | null>(null);
+  readonly selectedLookupCityId = signal<number | null>(null);
   readonly lookup = signal<LeadVisibilityLookup | null>(null);
+
   readonly loading = signal(false);
   readonly createOpen = signal(false);
+  readonly leadInitial = signal<Record<string, unknown>>({});
   readonly saving = signal(false);
+  readonly pendingOpsAction = signal<PendingOpsAction | null>(null);
+
+  readonly canPunchLead = computed(() => {
+    const u = this.auth.currentUser();
+    return Boolean(u && (u.isAdmin || u.team === 'Sales'));
+  });
 
   readonly columns: TableColumn[] = [
     { key: 'lead_code', label: 'Code', sortable: true },
-    { key: 'customer_name', label: 'Customer & Product', sortable: true },
+    { key: 'customer_name', label: 'Customer & Vehicle/Product', sortable: true },
     { key: 'amount', label: 'Amount', sortable: true },
     { key: 'owner_name', label: 'Sales Owner & Route' },
-    { key: 'stage', label: 'Stage' },
-    { key: 'visibilityReason', label: 'Why You Can See This Lead' },
+    { key: 'ops_status', label: 'Ops Pipeline' },
+    { key: 'visibilityReason', label: 'Visibility Rule' },
+    { key: 'actions', label: 'Ops Action', align: 'right' },
   ];
 
   readonly leadFields = computed<GlobalFormField[]>(() => [
-    { key: 'customerName', label: 'Customer Name', type: 'text', required: true },
+    { key: 'customerName', label: 'Customer / Dealer Name', type: 'text', required: true },
     { key: 'customerPhone', label: 'Customer Phone', type: 'tel', required: true },
-    { key: 'productName', label: 'Product / Loan Type', type: 'text', required: true },
+    { key: 'productName', label: 'Vehicle / Loan Product', type: 'text', required: true },
     { key: 'amount', label: 'Amount (INR)', type: 'number', required: true },
     {
       key: 'stage',
-      label: 'Stage',
+      label: 'Sales Stage',
       type: 'select',
       required: true,
       options: [
@@ -344,12 +479,68 @@ export class LeadsComponent implements OnInit {
       label: 'Sales Owner',
       type: 'select',
       required: true,
-      options: this.salesUsers().map((u) => ({
-        label: `${u.name} (${u.cityName || 'No City'})`,
+      options: this.assignableSalesUsers().map((u) => ({
+        label: `${u.name} (${u.roleName} · ${u.cityName || 'No City'})`,
         value: u.id,
       })),
     },
+    {
+      key: 'cityId',
+      label: 'Lead City',
+      type: 'select',
+      required: true,
+      colSpan: 2,
+      options: this.cities().map((c) => ({
+        label: `${c.name} (${c.stateName} → ${c.locationName})`,
+        value: c.id,
+      })),
+      hint: 'Defaults to the Sales Owner city; routes to the Location hub mapped to this city.',
+    },
   ]);
+
+  readonly opsModalTitle = computed(() => {
+    const act = this.pendingOpsAction();
+    if (!act) return '';
+    if (act.action === 'rto_verify') return `RTO Verify Lead ${act.lead.lead_code}`;
+    if (act.action === 'checker_approve') return `Checker Approve Lead ${act.lead.lead_code}`;
+    return `Reject Lead ${act.lead.lead_code}`;
+  });
+
+  readonly opsModalSubtitle = computed(() => {
+    const act = this.pendingOpsAction();
+    if (!act) return '';
+    if (act.action === 'rto_verify') {
+      return `Verifies RTO/RC details for ${act.lead.city_name} and forwards lead subsequently to Checker.`;
+    }
+    if (act.action === 'checker_approve') {
+      return `Completes Checker verification for ${act.lead.city_name} (${act.lead.location_name}).`;
+    }
+    return 'Provide a clear rejection reason for Sales & Operations records.';
+  });
+
+  readonly opsSubmitLabel = computed(() => {
+    const act = this.pendingOpsAction();
+    if (!act) return 'Confirm';
+    if (act.action === 'rto_verify') return 'Verify & Send to Checker';
+    if (act.action === 'checker_approve') return 'Approve Lead';
+    return 'Confirm Rejection';
+  });
+
+  readonly opsActionFields = computed<GlobalFormField[]>(() => {
+    const isReject = this.pendingOpsAction()?.action === 'reject';
+    return [
+      {
+        key: 'remark',
+        label: isReject ? 'Rejection Reason' : 'Verification Remark (Optional)',
+        type: 'textarea',
+        required: isReject,
+        colSpan: 2,
+        placeholder: isReject
+          ? 'Explain why this lead is rejected...'
+          : 'Optional verification note...',
+      },
+    ];
+  });
 
   async ngOnInit(): Promise<void> {
     await this.loadLeads();
@@ -361,32 +552,120 @@ export class LeadsComponent implements OnInit {
       const res = await this.api.getLeads();
       this.leads.set(res.leads);
       this.salesUsers.set(res.salesUsers);
+      this.assignableSalesUsers.set(res.assignableSalesUsers);
+      this.cities.set(res.cities);
+
       if (!this.selectedSalesId() && res.salesUsers.length > 0) {
         const tm1 = res.salesUsers.find((u) => u.email.startsWith('tm1')) || res.salesUsers[0];
-        await this.runLookup(tm1.id);
+        this.selectedSalesId.set(tm1.id);
+        this.selectedLookupCityId.set(tm1.cityId || res.cities[0]?.id || null);
+        await this.runLookup(tm1.id, this.selectedLookupCityId());
       }
     } finally {
       this.loading.set(false);
     }
   }
 
-  async runLookup(salesUserId: number | string): Promise<void> {
+  async onSimulatorSalesChange(salesUserId: number | string): Promise<void> {
     const id = Number(salesUserId);
     if (!id) return;
     this.selectedSalesId.set(id);
-    const res = await this.api.lookupLeadVisibility(id);
+    const su = this.salesUsers().find((u) => u.id === id);
+    const defaultCityId = su?.cityId || this.selectedLookupCityId() || this.cities()[0]?.id || null;
+    this.selectedLookupCityId.set(defaultCityId);
+    await this.runLookup(id, defaultCityId);
+  }
+
+  async onSimulatorCityChange(cityId: number | string): Promise<void> {
+    const cId = Number(cityId) || null;
+    this.selectedLookupCityId.set(cId);
+    const sId = this.selectedSalesId();
+    if (sId) {
+      await this.runLookup(sId, cId);
+    }
+  }
+
+  async runLookup(salesUserId: number, cityId: number | null): Promise<void> {
+    const res = await this.api.lookupLeadVisibility(salesUserId, cityId);
     this.lookup.set(res);
   }
 
+  formatChain(chain: LeadVisibilityLookup['salesReportingChain']): string {
+    return chain.map((m) => `${m.name.split(' ')[0]} (${m.roleName})`).join(' → ');
+  }
+
+  opStageHint(roleName: string): string {
+    const lower = roleName.toLowerCase();
+    if (lower.includes('checker')) return 'Step 2: Checker';
+    if (lower.includes('rto') || lower.includes('pdd')) return 'Step 1: RTO';
+    return 'Location Ops';
+  }
+
+  opsTone(status: LeadOpsStatus): 'warning' | 'info' | 'success' | 'danger' {
+    switch (status) {
+      case 'Pending RTO':
+        return 'warning';
+      case 'Pending Checker':
+        return 'info';
+      case 'Checker Approved':
+        return 'success';
+      case 'Rejected':
+        return 'danger';
+    }
+  }
+
+  canRtoVerify(lead: LeadRecord): boolean {
+    if (lead.ops_status !== 'Pending RTO') return false;
+    const u = this.auth.currentUser();
+    if (!u) return false;
+    if (u.isAdmin) return true;
+    const isChecker = u.roleName.toLowerCase().includes('checker');
+    return u.team === 'Operation' && u.locationId === lead.location_id && !isChecker;
+  }
+
+  canCheckerApprove(lead: LeadRecord): boolean {
+    if (lead.ops_status !== 'Pending Checker') return false;
+    const u = this.auth.currentUser();
+    if (!u) return false;
+    if (u.isAdmin) return true;
+    const isChecker = u.roleName.toLowerCase().includes('checker');
+    return u.team === 'Operation' && u.locationId === lead.location_id && isChecker;
+  }
+
+  canReject(lead: LeadRecord): boolean {
+    return this.canRtoVerify(lead) || this.canCheckerApprove(lead);
+  }
+
   openCreateLead(): void {
+    const currentUser = this.auth.currentUser();
+    const assignable = this.assignableSalesUsers();
+    const defaultOwner =
+      assignable.find((u) => u.id === currentUser?.id) || assignable[0] || null;
+
+    this.leadInitial.set({
+      stage: 'New',
+      amount: 750000,
+      ownerUserId: defaultOwner?.id ?? null,
+      cityId: defaultOwner?.cityId ?? currentUser?.cityId ?? this.cities()[0]?.id ?? null,
+    });
     this.createOpen.set(true);
+  }
+
+  onLeadFormFieldChange(ev: FormFieldChangeEvent): void {
+    if (ev.key === 'ownerUserId') {
+      const ownerId = Number(ev.value);
+      const owner = this.assignableSalesUsers().find((u) => u.id === ownerId);
+      if (owner?.cityId) {
+        this.leadForm()?.setFieldValue('cityId', owner.cityId);
+      }
+    }
   }
 
   async createLead(val: Record<string, unknown>): Promise<void> {
     this.saving.set(true);
     try {
       const res = await this.api.createLead(val);
-      this.toast.success('Lead Created', res.message);
+      this.toast.success('Lead Punched', res.message);
       this.createOpen.set(false);
       await this.loadLeads();
     } catch (err: unknown) {
@@ -396,5 +675,28 @@ export class LeadsComponent implements OnInit {
       this.saving.set(false);
     }
   }
-}
 
+  openOpsAction(lead: LeadRecord, action: PendingOpsAction['action']): void {
+    this.pendingOpsAction.set({ lead, action });
+  }
+
+  async submitOpsAction(val: Record<string, unknown>): Promise<void> {
+    const act = this.pendingOpsAction();
+    if (!act) return;
+    this.saving.set(true);
+    try {
+      const res = await this.api.performLeadOpsAction(act.lead.id, {
+        action: act.action,
+        remark: String(val['remark'] || '').trim(),
+      });
+      this.toast.success('Ops Status Updated', res.message);
+      this.pendingOpsAction.set(null);
+      await this.loadLeads();
+    } catch (err: unknown) {
+      const msg = (err as { error?: { error?: string } })?.error?.error || 'Action failed.';
+      this.toast.error('Action Blocked', msg);
+    } finally {
+      this.saving.set(false);
+    }
+  }
+}

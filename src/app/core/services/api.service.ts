@@ -5,7 +5,9 @@ import {
   ActivationRequest,
   CityRecord,
   DashboardSummary,
+  LeadCityOption,
   LeadRecord,
+  LeadSalesUserSummary,
   LeadVisibilityLookup,
   LocationHubRecord,
   MyTeamResponse,
@@ -186,28 +188,36 @@ export class ApiService {
     return firstValueFrom(
       this.http.get<{
         leads: LeadRecord[];
-        salesUsers: Array<{
-          id: number;
-          name: string;
-          email: string;
-          roleName: string;
-          cityName: string | null;
-          locationName: string | null;
-          isActive: boolean;
-        }>;
+        salesUsers: LeadSalesUserSummary[];
+        assignableSalesUsers: LeadSalesUserSummary[];
+        cities: LeadCityOption[];
       }>('/api/leads')
     );
   }
 
-  lookupLeadVisibility(salesUserId: number) {
+  lookupLeadVisibility(salesUserId: number, cityId?: number | null) {
+    let params = new HttpParams();
+    if (cityId) params = params.set('cityId', String(cityId));
     return firstValueFrom(
-      this.http.get<LeadVisibilityLookup>(`/api/leads/visibility-lookup/${salesUserId}`)
+      this.http.get<LeadVisibilityLookup>(`/api/leads/visibility-lookup/${salesUserId}`, { params })
     );
   }
 
   createLead(payload: Record<string, unknown>) {
     return firstValueFrom(
-      this.http.post<{ message: string; leadId: number }>('/api/leads', payload)
+      this.http.post<{ message: string; leadId: number; lead: LeadRecord }>('/api/leads', payload)
+    );
+  }
+
+  performLeadOpsAction(
+    leadId: number,
+    payload: { action: 'rto_verify' | 'checker_approve' | 'reject'; remark?: string }
+  ) {
+    return firstValueFrom(
+      this.http.patch<{ message: string; lead: LeadRecord }>(
+        `/api/leads/${leadId}/ops-action`,
+        payload
+      )
     );
   }
 

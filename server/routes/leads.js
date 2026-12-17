@@ -4,6 +4,7 @@ const { requireAuth } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/asyncHandler');
 const {
   lookupOperationUsersForSalesUser,
+  getLeadWithContext,
   getVisibleLeadsForUser,
 } = require('../services/leadVisibility');
 const { getDownlineUserIds } = require('../services/hierarchy');
@@ -17,27 +18,64 @@ router.get(
   asyncHandler(async (req, res) => {
     const leads = await getVisibleLeadsForUser(req.user);
 
-    const salesUsers = await query(
-      `SELECT u.id, u.name, u.email, u.is_active, r.name AS role_name,
-              c.name AS city_name, l.name AS location_name
-       FROM users u
-       JOIN roles r ON r.id = u.role_id
-       LEFT JOIN cities c ON c.id = u.city_id
-       LEFT JOIN locations l ON l.id = c.location_id
-       WHERE r.team = 'Sales'
-       ORDER BY r.level ASC, u.name ASC`
-    );
+    const [salesRows, cityRows] = await Promise.all([
+      query(
+        `SELECT u.id, u.name, u.email, u.is_active, u.city_id,
+                r.name AS role_name, r.level AS role_level,
+                m.name AS reporting_to_name,
+                c.name AS city_name, l.id AS location_id, l.name AS location_name
+         FROM users u
+         JOIN roles r ON r.id = u.role_id
+         LEFT JOIN users m ON m.id = u.reporting_to_id
+         LEFT JOIN cities c ON c.id = u.city_id
+         LEFT JOIN locations l ON l.id = c.location_id
+         WHERE r.team = 'Sales'
+         ORDER BY r.level ASC, u.name ASC`
+      ),
+      query(
+        `SELECT c.id, c.name, s.name AS state_name, l.id AS location_id, l.name AS location_name
+         FROM cities c
+         JOIN states s ON s.id = c.state_id
+         JOIN locations l ON l.id = c.location_id
+         WHERE c.is_active = 1
+         ORDER BY c.name ASC`
+      ),
+    ]);
+
+    const formatSalesUser = (s) => ({
+      id: s.id,
+      name: s.name,
+      email: s.email,
+      roleName: s.role_name,
+      roleLevel: s.role_level,
+      reportingToName: s.reporting_to_name,
+      cityId: s.city_id,
+      cityName: s.city_name,
+      locationId: s.location_id,
+      locationName: s.location_name,
+      isActive: Boolean(s.is_active),
+    });
+
+    const salesUsers = salesRows.map(formatSalesUser);
+
+    let assignableSalesUsers = [];
+    if (req.user.isAdmin) {
+      assignableSalesUsers = salesUsers.filter((s) => s.isActive);
+    } else if (req.user.team === 'Sales') {
+      const downline = await getDownlineUserIds(req.user.id, true);
+      assignableSalesUsers = salesUsers.filter((s) => s.isActive && downline.has(s.id));
+    }
 
     res.json({
       leads,
-      salesUsers: salesUsers.map((s) => ({
-        id: s.id,
-        name: s.name,
-        email: s.email,
-        roleName: s.role_name,
-        cityName: s.city_name,
-        locationName: s.location_name,
-        isActive: Boolean(s.is_active),
+      salesUsers,
+      assignableSalesUsers,
+      cities: cityRows.map((c) => ({
+        id: c.id,
+        name: c.name,
+        stateName: c.state_name,
+        locationId: c.location_id,
+        locationName: c.location_name,
       })),
     });
   })
@@ -47,7 +85,8 @@ router.get(
   '/visibility-lookup/:salesUserId',
   asyncHandler(async (req, res) => {
     const salesUserId = Number(req.params.salesUserId);
-    const result = await lookupOperationUsersForSalesUser(salesUserId);
+    const cityId = req.query.cityId ? Number(req.query.cityId) : null;
+    const result = await lookupOperationUsersForSalesUser(salesUserId, cityId);
     if (!result.salesUser) {
       return res.status(404).json({ error: 'Sales user not found.' });
     }
@@ -64,13 +103,14 @@ router.post(
     const amount = Number(req.body?.amount || 0);
     const stage = String(req.body?.stage || 'New').trim();
     const ownerUserId = Number(req.body?.ownerUserId || req.user.id);
+    const rawCityId = req.body?.cityId ? Number(req.body.cityId) : null;
 
     if (!customerName || !customerPhone || !productName) {
       return res.status(400).json({ error: 'Customer name, phone, and product are required.' });
     }
 
     const owner = await queryOne(
-      'SELECT u.id, u.name, r.team FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = ?',
+      'SELECT u.id, u.name, u.city_id, r.team FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = ?',
       [ownerUserId]
     );
 
@@ -87,16 +127,170 @@ router.post(
       }
     }
 
+    const cityId = rawCityId || owner.city_id;
+    if (!cityId) {
+      return res.status(400).json({ error: 'Lead city is required.' });
+    }
+
+    const city = await queryOne(
+      `SELECT c.id, c.name, c.is_active, l.name AS location_name
+       FROM cities c
+       JOIN locations l ON l.id = c.location_id
+       WHERE c.id = ?`,
+      [cityId]
+    );
+    if (!city) {
+      return res.status(400).json({ error: 'Selected lead city does not exist.' });
+    }
+    if (!city.is_active) {
+      return res.status(400).json({ error: `City "${city.name}" is inactive.` });
+    }
+
     const code = `LD-${Math.floor(1000 + Math.random() * 9000)}`;
     const ins = await execute(
-      `INSERT INTO leads (lead_code, customer_name, customer_phone, product_name, amount, stage, owner_user_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [code, customerName, customerPhone, productName, amount, stage, ownerUserId]
+      `INSERT INTO leads
+       (lead_code, customer_name, customer_phone, product_name, amount, stage, ops_status, owner_user_id, city_id, created_by_user_id)
+       VALUES (?, ?, ?, ?, ?, ?, 'Pending RTO', ?, ?, ?)`,
+      [code, customerName, customerPhone, productName, amount, stage, ownerUserId, cityId, req.user.id]
     );
 
+    const created = await getLeadWithContext(ins.insertId);
+
     res.status(201).json({
-      message: `Demo lead ${code} created for ${owner.name}.`,
+      message: `Lead ${code} punched for ${owner.name} in ${city.name} (${city.location_name}).`,
       leadId: ins.insertId,
+      lead: created,
+    });
+  })
+);
+
+router.patch(
+  '/:id/ops-action',
+  asyncHandler(async (req, res) => {
+    const leadId = Number(req.params.id);
+    const action = String(req.body?.action || '').trim();
+    const remark = String(req.body?.remark || '').trim() || null;
+
+    if (!['rto_verify', 'checker_approve', 'reject'].includes(action)) {
+      return res.status(400).json({ error: 'Invalid action. Use rto_verify, checker_approve, or reject.' });
+    }
+
+    const lead = await getLeadWithContext(leadId);
+    if (!lead) {
+      return res.status(404).json({ error: 'Lead not found.' });
+    }
+
+    if (!req.user.isAdmin) {
+      if (req.user.team !== 'Operation') {
+        return res.status(403).json({ error: 'Only Operation team users or Admin can act on Ops verification.' });
+      }
+      if (!req.user.locationId || req.user.locationId !== lead.location_id) {
+        return res.status(403).json({
+          error: `Forbidden: Lead belongs to "${lead.location_name || 'Unknown'}", which is outside your assigned location.`,
+        });
+      }
+    }
+
+    const isCheckerRole = String(req.user.roleName || '').toLowerCase().includes('checker');
+
+    if (action === 'rto_verify') {
+      if (lead.ops_status !== 'Pending RTO') {
+        return res.status(400).json({
+          error: `Lead ${lead.lead_code} is currently "${lead.ops_status}", not "Pending RTO".`,
+        });
+      }
+      if (!req.user.isAdmin && isCheckerRole) {
+        return res.status(403).json({
+          error: 'RTO verification must be completed by an RTO/Operations executive before Checker.',
+        });
+      }
+
+      await execute(
+        `UPDATE leads
+         SET ops_status = 'Pending Checker',
+             stage = 'RTO Verified',
+             rto_action_by_user_id = ?,
+             rto_action_at = NOW(),
+             rto_remark = ?
+         WHERE id = ?`,
+        [req.user.id, remark || 'Verified by RTO; forwarded to Checker', leadId]
+      );
+
+      const updated = await getLeadWithContext(leadId);
+      return res.json({
+        message: `Lead ${lead.lead_code} verified by RTO and forwarded to Checker.`,
+        lead: updated,
+      });
+    }
+
+    if (action === 'checker_approve') {
+      if (lead.ops_status !== 'Pending Checker') {
+        return res.status(400).json({
+          error: `Lead ${lead.lead_code} must be RTO-verified ("Pending Checker") before Checker approval.`,
+        });
+      }
+      if (!req.user.isAdmin && !isCheckerRole) {
+        return res.status(403).json({
+          error: 'Only a Checker / Deputy Checker role can perform final Checker approval.',
+        });
+      }
+
+      await execute(
+        `UPDATE leads
+         SET ops_status = 'Checker Approved',
+             stage = 'Checker Approved',
+             checker_action_by_user_id = ?,
+             checker_action_at = NOW(),
+             checker_remark = ?
+         WHERE id = ?`,
+        [req.user.id, remark || 'Approved by Checker', leadId]
+      );
+
+      const updated = await getLeadWithContext(leadId);
+      return res.json({
+        message: `Lead ${lead.lead_code} approved by Checker.`,
+        lead: updated,
+      });
+    }
+
+    // action === 'reject'
+    if (!remark) {
+      return res.status(400).json({ error: 'A remark is required when rejecting a lead.' });
+    }
+    if (lead.ops_status === 'Checker Approved' || lead.ops_status === 'Rejected') {
+      return res.status(400).json({ error: `Lead ${lead.lead_code} is already "${lead.ops_status}".` });
+    }
+    if (!req.user.isAdmin) {
+      if (lead.ops_status === 'Pending RTO' && isCheckerRole) {
+        return res.status(403).json({ error: 'Lead is awaiting RTO verification first.' });
+      }
+      if (lead.ops_status === 'Pending Checker' && !isCheckerRole) {
+        return res.status(403).json({ error: 'Lead is already in Checker queue.' });
+      }
+    }
+
+    if (lead.ops_status === 'Pending RTO') {
+      await execute(
+        `UPDATE leads
+         SET ops_status = 'Rejected', stage = 'Rejected',
+             rto_action_by_user_id = ?, rto_action_at = NOW(), rto_remark = ?
+         WHERE id = ?`,
+        [req.user.id, remark, leadId]
+      );
+    } else {
+      await execute(
+        `UPDATE leads
+         SET ops_status = 'Rejected', stage = 'Rejected',
+             checker_action_by_user_id = ?, checker_action_at = NOW(), checker_remark = ?
+         WHERE id = ?`,
+        [req.user.id, remark, leadId]
+      );
+    }
+
+    const updated = await getLeadWithContext(leadId);
+    return res.json({
+      message: `Lead ${lead.lead_code} marked as Rejected.`,
+      lead: updated,
     });
   })
 );

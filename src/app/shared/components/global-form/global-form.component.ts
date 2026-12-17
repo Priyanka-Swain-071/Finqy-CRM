@@ -445,23 +445,42 @@ export class GlobalFormComponent implements OnChanges {
   private builtKeys = '';
 
   ngOnChanges(changes: SimpleChanges): void {
-    const newKeys = this.fields()
-      .map((f) => `${f.key}:${f.type}:${Boolean(f.required)}`)
+    const structureKeys = this.fields()
+      .map((f) => `${f.key}:${f.type}`)
       .join('|');
 
-    if (changes['fields'] && newKeys !== this.builtKeys) {
-      this.rebuildForm();
-      this.builtKeys = newKeys;
-    } else if (changes['initialValue']) {
+    let rebuiltWithInitial = false;
+
+    if (changes['fields']) {
+      if (structureKeys !== this.builtKeys) {
+        this.rebuildForm(!changes['initialValue']);
+        this.builtKeys = structureKeys;
+        rebuiltWithInitial = Boolean(changes['initialValue']);
+      } else {
+        this.refreshValidators();
+      }
+    }
+
+    if (changes['initialValue'] && (!changes['fields'] || !rebuiltWithInitial)) {
       this.patchValues();
     }
 
-    if (changes['fields']) {
+    if (changes['fields'] || changes['initialValue']) {
       this.syncDynamicFieldStates();
     }
   }
 
-  private rebuildForm(): void {
+  private refreshValidators(): void {
+    for (const field of this.fields()) {
+      const ctrl = this.form.get(field.key);
+      if (!ctrl) continue;
+      ctrl.setValidators(this.buildValidators(field));
+      ctrl.updateValueAndValidity({ emitEvent: false });
+    }
+  }
+
+  private rebuildForm(preserveCurrentValues = false): void {
+    const prevRaw = preserveCurrentValues ? this.form.getRawValue() : {};
     this.subs.forEach((s) => s.unsubscribe());
     this.subs = [];
 
@@ -470,15 +489,17 @@ export class GlobalFormComponent implements OnChanges {
 
     for (const field of this.fields()) {
       const val =
-        init[field.key] !== undefined
-          ? init[field.key]
-          : field.defaultValue !== undefined
-            ? field.defaultValue
-            : field.type === 'toggle'
-              ? false
-              : field.type === 'multiselect'
-                ? []
-                : null;
+        preserveCurrentValues && Object.prototype.hasOwnProperty.call(prevRaw, field.key)
+          ? prevRaw[field.key]
+          : init[field.key] !== undefined
+            ? init[field.key]
+            : field.defaultValue !== undefined
+              ? field.defaultValue
+              : field.type === 'toggle'
+                ? false
+                : field.type === 'multiselect'
+                  ? []
+                  : null;
 
       const validators = this.buildValidators(field);
       const ctrl = new FormControl(val, validators);

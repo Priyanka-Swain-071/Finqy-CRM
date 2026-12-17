@@ -328,3 +328,160 @@ test('7. Portal ID activation workflow: manager raises, HR rejects/approves, aud
   const tm2Login = await login('tm2@company.com');
   assert.equal(tm2Login.user.email, 'tm2@company.com');
 });
+
+test('8. Role-based mapping: Sales requires city, Operation requires location (1 location -> multiple cities)', async () => {
+  const admin = await login('admin@company.com');
+  const roles = (await api('GET', '/api/roles', null, admin.token)).data.items;
+  const hubs = (await api('GET', '/api/locations/hubs', null, admin.token)).data.items;
+  const states = (await api('GET', '/api/locations/states', null, admin.token)).data.items;
+  const users = (await api('GET', '/api/users?pageSize=100', null, admin.token)).data.items;
+
+  const tmRole = roles.find((r) => r.name === 'TM');
+  const rtoRole = roles.find((r) => r.name === 'RTO');
+  const am1 = users.find((u) => u.email === 'am1@company.com');
+  const pddWest = users.find((u) => u.email === 'pdd.west@company.com');
+  const loc1 = hubs[0];
+  const mh = states.find((s) => s.name === 'Maharashtra');
+
+  // Create a Maharashtra Location with multiple cities (Nashik + Aurangabad)
+  const mhLocRes = await api(
+    'POST',
+    '/api/locations/hubs',
+    { name: 'Maharashtra Hub', description: 'Covers multiple Maharashtra cities' },
+    admin.token
+  );
+  assert.equal(mhLocRes.status, 201);
+  const mhLocId = mhLocRes.data.location.id;
+
+  const c1 = await api('POST', '/api/locations/cities', { name: 'Nashik', stateId: mh.id, locationId: mhLocId }, admin.token);
+  const c2 = await api('POST', '/api/locations/cities', { name: 'Aurangabad', stateId: mh.id, locationId: mhLocId }, admin.token);
+  assert.equal(c1.status, 201);
+  assert.equal(c2.status, 201);
+
+  const hubsAfter = (await api('GET', '/api/locations/hubs', null, admin.token)).data.items;
+  const mhHub = hubsAfter.find((h) => h.id === mhLocId);
+  assert.equal(mhHub.cities.length, 2);
+
+  // Sales user without cityId must fail
+  const salesNoCity = await api(
+    'POST',
+    '/api/users',
+    {
+      name: 'Sales Missing City',
+      email: 'sales.nocity@company.com',
+      phone: '9899999921',
+      password: 'Password@123',
+      roleId: tmRole.id,
+      reportingToId: am1.id,
+      locationId: loc1.id,
+    },
+    admin.token
+  );
+  assert.equal(salesNoCity.status, 400);
+
+  // Operation user without locationId must fail
+  const opsNoLoc = await api(
+    'POST',
+    '/api/users',
+    {
+      name: 'Ops Missing Location',
+      email: 'ops.noloc@company.com',
+      phone: '9899999922',
+      password: 'Password@123',
+      roleId: rtoRole.id,
+      reportingToId: pddWest.id,
+      cityId: c1.data.city.id,
+    },
+    admin.token
+  );
+  assert.equal(opsNoLoc.status, 400);
+});
+
+test('9. B2B Lead Punch: TM punches Mumbai lead -> AM & RH see it, Location RTO verifies -> subsequently Checker approves', async () => {
+  const admin = await login('admin@company.com');
+  const tm1 = await login('tm1@company.com');
+  const am1 = await login('am1@company.com');
+  const rh1 = await login('rh1@company.com');
+  const am2 = await login('am2@company.com');
+  const rtoWest = await login('rto.west@company.com');
+  const rtoSouth = await login('rto.south@company.com');
+  const checkerWest = await login('checker.west@company.com');
+
+  const cities = (await api('GET', '/api/locations/cities', null, admin.token)).data.items;
+  const mumbai = cities.find((c) => c.name === 'Mumbai');
+
+  // TM1 punches a lead with Mumbai city
+  const punched = await api(
+    'POST',
+    '/api/leads',
+    {
+      customerName: 'Cars24 Dealer Mumbai',
+      customerPhone: '9820011223',
+      productName: 'Used Swift VXI B2B Floorplan',
+      amount: 550000,
+      stage: 'New',
+      ownerUserId: tm1.user.id,
+      cityId: mumbai.id,
+    },
+    tm1.token
+  );
+  assert.equal(punched.status, 201);
+  const leadId = punched.data.leadId;
+  const leadCode = punched.data.lead.lead_code;
+  assert.equal(punched.data.lead.city_id, mumbai.id);
+  assert.equal(punched.data.lead.ops_status, 'Pending RTO');
+
+  // Sales visibility: TM1, reporting AM1, and reporting RH1 see it; non-reporting AM2 does not
+  const tmLeads = (await api('GET', '/api/leads', null, tm1.token)).data.leads;
+  const am1Leads = (await api('GET', '/api/leads', null, am1.token)).data.leads;
+  const rh1Leads = (await api('GET', '/api/leads', null, rh1.token)).data.leads;
+  const am2Leads = (await api('GET', '/api/leads', null, am2.token)).data.leads;
+  assert.ok(tmLeads.some((l) => l.lead_code === leadCode));
+  assert.ok(am1Leads.some((l) => l.lead_code === leadCode));
+  assert.ok(rh1Leads.some((l) => l.lead_code === leadCode));
+  assert.ok(!am2Leads.some((l) => l.lead_code === leadCode));
+
+  // Operations visibility: West RTO (Location 1) sees it, South RTO (Location 2) does not
+  const westRtoLeads = (await api('GET', '/api/leads', null, rtoWest.token)).data.leads;
+  const southRtoLeads = (await api('GET', '/api/leads', null, rtoSouth.token)).data.leads;
+  assert.ok(westRtoLeads.some((l) => l.lead_code === leadCode));
+  assert.ok(!southRtoLeads.some((l) => l.lead_code === leadCode));
+
+  // Checker cannot skip RTO verification
+  const prematureChecker = await api(
+    'PATCH',
+    `/api/leads/${leadId}/ops-action`,
+    { action: 'checker_approve', remark: 'Trying before RTO' },
+    checkerWest.token
+  );
+  assert.equal(prematureChecker.status, 400);
+
+  // West RTO verifies and forwards to Checker
+  const rtoVerify = await api(
+    'PATCH',
+    `/api/leads/${leadId}/ops-action`,
+    { action: 'rto_verify', remark: 'RC & hypothecation verified' },
+    rtoWest.token
+  );
+  assert.equal(rtoVerify.status, 200);
+  assert.equal(rtoVerify.data.lead.ops_status, 'Pending Checker');
+
+  // Other location cannot act
+  const southAction = await api(
+    'PATCH',
+    `/api/leads/${leadId}/ops-action`,
+    { action: 'checker_approve', remark: 'Cross-location' },
+    rtoSouth.token
+  );
+  assert.equal(southAction.status, 403);
+
+  // West Checker approves subsequently
+  const checkerApprove = await api(
+    'PATCH',
+    `/api/leads/${leadId}/ops-action`,
+    { action: 'checker_approve', remark: 'All docs & RTO verified' },
+    checkerWest.token
+  );
+  assert.equal(checkerApprove.status, 200);
+  assert.equal(checkerApprove.data.lead.ops_status, 'Checker Approved');
+});

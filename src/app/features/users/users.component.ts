@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -276,6 +276,7 @@ export class UsersComponent implements OnInit {
   readonly viewingUser = signal<UserRecord | null>(null);
   readonly formInitial = signal<Record<string, unknown>>({});
 
+  readonly userForm = viewChild(GlobalFormComponent);
   readonly selectedRoleId = signal<number | null>(null);
   readonly managerOptions = signal<SelectOption[]>([]);
 
@@ -384,23 +385,31 @@ export class UsersComponent implements OnInit {
       },
       {
         key: 'cityId',
-        label: 'City (Sales Mapping)',
+        label: 'City (Sales Department)',
         type: 'select',
         required: role?.team === 'Sales',
         options: this.cities()
           .filter((c) => c.isActive)
           .map((c) => ({ label: `${c.name} (${c.stateName} → ${c.locationName})`, value: c.id })),
         hidden: () => role?.team !== 'Sales',
+        hint: 'Required for Sales roles. Maps user to a city and its linked Location hub.',
       },
       {
         key: 'locationId',
-        label: 'Location Hub (Operation Mapping)',
+        label: 'Location (Operations Department)',
         type: 'select',
         required: role?.team === 'Operation',
         options: this.locations()
           .filter((l) => l.isActive)
-          .map((l) => ({ label: l.name, value: l.id })),
+          .map((l) => ({
+            label:
+              l.cities.length > 0
+                ? `${l.name} (${l.cities.map((c) => c.name).join(', ')})`
+                : `${l.name} (No cities mapped)`,
+            value: l.id,
+          })),
         hidden: () => role?.team !== 'Operation',
+        hint: 'Required for Operations roles. One location can cover multiple cities.',
       },
       {
         key: 'isActive',
@@ -486,8 +495,24 @@ export class UsersComponent implements OnInit {
 
   async onFormFieldChange(ev: FormFieldChangeEvent): Promise<void> {
     if (ev.key === 'roleId') {
+      const prevRole = this.selectedRole();
       const rId = ev.value ? Number(ev.value) : null;
       this.selectedRoleId.set(rId);
+      const nextRole = this.selectedRole();
+
+      const form = this.userForm();
+      if (form) {
+        if (prevRole?.reportsToRoleId !== nextRole?.reportsToRoleId) {
+          form.setFieldValue('reportingToId', null);
+        }
+        if (nextRole?.team !== 'Sales') {
+          form.setFieldValue('cityId', null);
+        }
+        if (nextRole?.team !== 'Operation') {
+          form.setFieldValue('locationId', null);
+        }
+      }
+
       await this.refreshManagerOptionsForRole(rId);
     }
   }
