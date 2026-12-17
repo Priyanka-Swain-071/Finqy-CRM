@@ -4,14 +4,12 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
-import { DemoAccount } from '../../core/models/types';
 import { IconComponent } from '../../shared/components/icon/icon.component';
-import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, IconComponent, StatusBadgeComponent],
+  imports: [CommonModule, ReactiveFormsModule, IconComponent],
   templateUrl: './login.component.html',
   styleUrl: './login.component.scss',
 })
@@ -23,29 +21,16 @@ export class LoginComponent implements OnInit {
 
   readonly loading = signal(false);
   readonly showPwd = signal(false);
-  readonly accounts = signal<DemoAccount[]>([]);
 
   readonly form = this.fb.nonNullable.group({
     email: ['admin@company.com', [Validators.required, Validators.email]],
     password: ['Password@123', [Validators.required]],
   });
 
-  async ngOnInit(): Promise<void> {
+  ngOnInit(): void {
     if (this.auth.isLoggedIn()) {
       this.router.navigate(['/dashboard']);
-      return;
     }
-    try {
-      const res = await this.auth.getDemoAccounts();
-      this.accounts.set(res.accounts);
-    } catch {
-      // ignore if backend starting
-    }
-  }
-
-  async quickFill(acc: DemoAccount): Promise<void> {
-    this.form.patchValue({ email: acc.email, password: 'Password@123' });
-    await this.onSubmit();
   }
 
   async onSubmit(): Promise<void> {

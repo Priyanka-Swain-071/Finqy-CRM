@@ -41,7 +41,7 @@
     <div class="auth-card animate-in">
       <div class="auth-head">
         <h2>Sign in to NexusAdmin</h2>
-        <p>Enter your credentials or choose a demo persona below.</p>
+        <p>Enter your credentials to access your workspace.</p>
       </div>
 
       <form [formGroup]="form" (ngSubmit)="onSubmit()" class="login-form">
@@ -79,41 +79,6 @@
           }
         </button>
       </form>
-
-      @if (accounts().length > 0) {
-        <div class="demo-section">
-          <div class="demo-title">
-            <span>Quick Demo Sign-In</span>
-            <code>Password&#64;123</code>
-          </div>
-          <div class="demo-grid">
-            @for (acc of accounts(); track acc.id) {
-              <button
-                type="button"
-                class="demo-chip"
-                [class.inactive-chip]="!acc.isActive"
-                (click)="quickFill(acc)"
-                [title]="acc.isActive ? 'Click to sign in' : 'Inactive user (testing login block)'"
-              >
-                <div class="chip-top">
-                  <strong>{{ acc.name }}</strong>
-                  <app-status-badge
-                    [label]="acc.roleName"
-                    [tone]="acc.isAdmin ? 'primary' : acc.isHr ? 'success' : 'info'"
-                    [dot]="false"
-                  />
-                </div>
-                <div class="chip-sub">
-                  {{ acc.email }}
-                  @if (!acc.isActive) {
-                    · <em>Inactive</em>
-                  }
-                </div>
-              </button>
-            }
-          </div>
-        </div>
-      }
     </div>
   </div>
 </div>
