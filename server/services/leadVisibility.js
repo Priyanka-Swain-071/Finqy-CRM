@@ -194,13 +194,27 @@ async function getVisibleLeadsForUser(viewer) {
   }
 
   if (viewer.team === 'Operation') {
-    return allLeads
-      .filter((lead) => viewer.locationId && lead.location_id === viewer.locationId)
-      .map((lead) => ({
-        ...lead,
-        amount: Number(lead.amount),
-        visibilityReason: `City "${lead.city_name}" → Location "${lead.location_name}" matches your assigned location · ${lead.ops_status}`,
-      }));
+    const lookupCache = new Map();
+    const visibleLeads = [];
+
+    for (const lead of allLeads) {
+      const cacheKey = `${lead.owner_user_id}:${lead.city_id || ''}`;
+      let lk = lookupCache.get(cacheKey);
+      if (!lk) {
+        lk = await lookupOperationUsersForSalesUser(lead.owner_user_id, lead.city_id);
+        lookupCache.set(cacheKey, lk);
+      }
+
+      if (lk.visibleOperationUsers.some((op) => op.id === viewer.id)) {
+        visibleLeads.push({
+          ...lead,
+          amount: Number(lead.amount),
+          visibilityReason: `City "${lk.city?.name}" → Location "${lk.location?.name}" matches your assigned location · ${lead.ops_status}`,
+        });
+      }
+    }
+
+    return visibleLeads;
   }
 
   if (viewer.team === 'Sales') {

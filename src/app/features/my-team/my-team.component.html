@@ -93,6 +93,15 @@
 
   <!-- Filter Bar for Tree + List -->
   <div class="card filter-bar">
+    @if (scopeManagers().length > 0) {
+      <select class="f-select" [ngModel]="managerFilter()" (ngModelChange)="managerFilter.set($event); loadTeam()">
+        <option value="">All My Scope ({{ auth.currentUser()?.name }})</option>
+        @for (m of scopeManagers(); track m.id) {
+          <option [value]="m.id">Manager: {{ m.name }} ({{ m.roleName }})</option>
+        }
+      </select>
+    }
+
     <input
       type="text"
       class="f-input"

@@ -159,6 +159,18 @@
         [tone]="row.status === 'Approved' ? 'success' : row.status === 'Rejected' ? 'danger' : 'warning'"
       />
     </ng-template>
+    <ng-template appTableCell="hrRemark" let-row="row">
+      @if (row.hrRemark) {
+        <div class="remark-box">
+          <span>{{ row.hrRemark }}</span>
+          @if (row.decidedByName) {
+            <small>— {{ row.decidedByName }}</small>
+          }
+        </div>
+      } @else {
+        <span class="muted">Awaiting HR review</span>
+      }
+    </ng-template>
     <ng-template appTableCell="actions" let-row="row">
       <div class="actions-cell">
         @if (row.status === 'Pending') {

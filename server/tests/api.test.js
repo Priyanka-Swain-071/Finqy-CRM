@@ -265,6 +265,18 @@ test('6. My Team downline scope is enforced on server even via direct user ID', 
 
   const forbidden = await api('GET', `/api/team/users/${tm3.id}`, null, am1.token);
   assert.equal(forbidden.status, 403);
+
+  // RH1 can scope My Team to AM1 (downline manager) and get AM1's counts, but not outside RH1's downline
+  const rh1 = await login('rh1@company.com');
+  const am1User = allUsers.find((u) => u.email === 'am1@company.com');
+  const rhForAm1 = await api('GET', `/api/team/my-team?managerId=${am1User.id}`, null, rh1.token);
+  assert.equal(rhForAm1.status, 200);
+  assert.equal(rhForAm1.data.scopeRootUserId, am1User.id);
+  assert.ok(rhForAm1.data.counts.total >= 3);
+  assert.ok(rhForAm1.data.counts.byRole.some((r) => r.roleName === 'TM' && r.total >= 2));
+
+  const tm3ScopeBlocked = await api('GET', `/api/team/my-team?managerId=${am1User.id}`, null, tm3.id ? (await login('tm3@company.com')).token : '');
+  assert.equal(tm3ScopeBlocked.status, 403);
 });
 
 test('7. Portal ID activation workflow: manager raises, HR rejects/approves, audit trail kept', async () => {

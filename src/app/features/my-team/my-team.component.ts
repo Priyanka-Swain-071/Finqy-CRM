@@ -46,7 +46,9 @@ export class MyTeamComponent implements OnInit {
   readonly roles = signal<RoleRecord[]>([]);
   readonly cities = signal<CityRecord[]>([]);
   readonly locations = signal<LocationHubRecord[]>([]);
+  readonly scopeManagers = signal<TeamMember[]>([]);
 
+  readonly managerFilter = signal('');
   readonly search = signal('');
   readonly roleFilter = signal('');
   readonly cityFilter = signal('');
@@ -96,6 +98,7 @@ export class MyTeamComponent implements OnInit {
     this.loading.set(true);
     try {
       const res = await this.api.getMyTeam({
+        managerId: this.managerFilter(),
         search: this.search(),
         roleId: this.roleFilter(),
         cityId: this.cityFilter(),
@@ -103,6 +106,18 @@ export class MyTeamComponent implements OnInit {
         status: this.statusFilter(),
       });
       this.teamData.set(res);
+      if (
+        this.scopeManagers().length === 0 &&
+        !this.managerFilter() &&
+        !this.search() &&
+        !this.roleFilter() &&
+        !this.cityFilter() &&
+        !this.locationFilter() &&
+        !this.statusFilter()
+      ) {
+        const mgrIds = new Set(res.flatList.map((u) => u.reportingToId).filter(Boolean));
+        this.scopeManagers.set(res.flatList.filter((u) => mgrIds.has(u.id)));
+      }
     } finally {
       this.loading.set(false);
     }
