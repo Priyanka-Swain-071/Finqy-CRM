@@ -146,29 +146,34 @@ export class UsersComponent implements OnInit {
         required: true,
         options: this.roles()
           .filter((r) => r.isActive)
-          .map((r) => ({ label: `${r.name} — ${r.team} (L${r.level})`, value: r.id })),
+          .map((r) => {
+            const singleTaken = Boolean(
+              r.isSingleUser && r.userCount > 0 && this.editingUser()?.roleId !== r.id
+            );
+            return {
+              label: singleTaken
+                ? `${r.name} — ${r.team} (L${r.level}) [Already Assigned · Max 1]`
+                : `${r.name} — ${r.team} (L${r.level})`,
+              value: r.id,
+              disabled: singleTaken,
+            };
+          }),
       },
       {
         key: 'reportingToId',
         label: hasParentRole
-          ? `Reporting To (${role?.name} / ${role?.reportsToRoleName})`
-          : role
-            ? `Reporting To (${role.name} - Optional)`
-            : 'Reporting To',
+          ? `Reporting To (${role?.reportsToRoleName})`
+          : 'Reporting To',
         type: 'select',
         required: hasParentRole,
         emptyOptionLabel: hasParentRole
-          ? `Select ${role?.name} or ${role?.reportsToRoleName} manager`
-          : role
-            ? `None (Top-level ${role.name}) or select ${role.name}`
-            : 'Select role first',
+          ? `Select ${role?.reportsToRoleName} manager`
+          : 'No parent role in hierarchy (None)',
         options: this.managerOptions(),
-        disabled: () => !role,
+        disabled: () => !hasParentRole,
         hint: hasParentRole
-          ? `Shows users holding "${role?.name}" and parent role "${role?.reportsToRoleName}".`
-          : role
-            ? `Optional for top-level role "${role.name}"; shows other "${role.name}" users if any.`
-            : 'Select a role to load reporting users.',
+          ? `Filtered to users holding parent role "${role?.reportsToRoleName}".`
+          : 'Top-level role has no reporting manager.',
       },
       {
         key: 'cityId',
@@ -333,7 +338,7 @@ export class UsersComponent implements OnInit {
         this.toast.success('User Created', res.message);
       }
       this.formOpen.set(false);
-      await this.loadUsers();
+      await Promise.all([this.loadMasters(), this.loadUsers()]);
     } catch (err: unknown) {
       const httpErr = err as { status?: number; error?: { error?: string } };
       const msg = httpErr?.error?.error || 'Could not save user.';

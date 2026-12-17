@@ -22,6 +22,7 @@ function formatRoleRow(r) {
     level: r.level,
     isAdmin: Boolean(r.is_admin),
     isHr: Boolean(r.is_hr),
+    isSingleUser: Boolean(r.is_single_user),
     isActive: Boolean(r.is_active),
     permissions: parsePermissions(r.permissions),
     userCount: Number(r.user_count || 0),

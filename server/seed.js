@@ -59,21 +59,21 @@ async function seedDatabase() {
     const salesPerms = JSON.stringify(getDefaultPermissionsForRole({ team: 'Sales', isAdmin: 0, isHr: 0 }));
     const opsPerms = JSON.stringify(getDefaultPermissionsForRole({ team: 'Operation', isAdmin: 0, isHr: 0 }));
 
-    const roleSql = `INSERT INTO roles (name, team, reports_to_role_id, level, is_admin, is_hr, is_active, permissions) VALUES (?, ?, ?, 1, ?, ?, 1, ?)`;
-    const adminRoleId = (await execute(roleSql, ['Admin', 'System', null, 1, 0, adminPerms], conn)).insertId;
-    const hrRoleId = (await execute(roleSql, ['HR', 'System', null, 0, 1, hrPerms], conn)).insertId;
+    const roleSql = `INSERT INTO roles (name, team, reports_to_role_id, level, is_admin, is_hr, is_single_user, is_active, permissions) VALUES (?, ?, ?, 1, ?, ?, ?, 1, ?)`;
+    const adminRoleId = (await execute(roleSql, ['Admin', 'System', null, 1, 0, 0, adminPerms], conn)).insertId;
+    const hrRoleId = (await execute(roleSql, ['HR', 'System', null, 0, 1, 0, hrPerms], conn)).insertId;
 
-    const bhRoleId = (await execute(roleSql, ['BH', 'Sales', null, 0, 0, salesPerms], conn)).insertId;
-    const zhRoleId = (await execute(roleSql, ['ZH', 'Sales', bhRoleId, 0, 0, salesPerms], conn)).insertId;
-    const rhRoleId = (await execute(roleSql, ['RH', 'Sales', zhRoleId, 0, 0, salesPerms], conn)).insertId;
-    const amRoleId = (await execute(roleSql, ['AM', 'Sales', rhRoleId, 0, 0, salesPerms], conn)).insertId;
-    const tmRoleId = (await execute(roleSql, ['TM', 'Sales', amRoleId, 0, 0, salesPerms], conn)).insertId;
+    const bhRoleId = (await execute(roleSql, ['BH', 'Sales', null, 0, 0, 1, salesPerms], conn)).insertId;
+    const zhRoleId = (await execute(roleSql, ['ZH', 'Sales', bhRoleId, 0, 0, 0, salesPerms], conn)).insertId;
+    const rhRoleId = (await execute(roleSql, ['RH', 'Sales', zhRoleId, 0, 0, 0, salesPerms], conn)).insertId;
+    const amRoleId = (await execute(roleSql, ['AM', 'Sales', rhRoleId, 0, 0, 0, salesPerms], conn)).insertId;
+    const tmRoleId = (await execute(roleSql, ['TM', 'Sales', amRoleId, 0, 0, 0, salesPerms], conn)).insertId;
 
-    const pddRoleId = (await execute(roleSql, ['PDD', 'Operation', bhRoleId, 0, 0, opsPerms], conn)).insertId;
-    const rtoRoleId = (await execute(roleSql, ['RTO', 'Operation', pddRoleId, 0, 0, opsPerms], conn)).insertId;
-    const checkerRoleId = (await execute(roleSql, ['Checker', 'Operation', bhRoleId, 0, 0, opsPerms], conn)).insertId;
-    const deputyCheckerRoleId = (await execute(roleSql, ['Deputy Checker', 'Operation', checkerRoleId, 0, 0, opsPerms], conn)).insertId;
-    const financeRoleId = (await execute(roleSql, ['Finance', 'Operation', bhRoleId, 0, 0, opsPerms], conn)).insertId;
+    const pddRoleId = (await execute(roleSql, ['PDD', 'Operation', bhRoleId, 0, 0, 0, opsPerms], conn)).insertId;
+    const rtoRoleId = (await execute(roleSql, ['RTO', 'Operation', pddRoleId, 0, 0, 0, opsPerms], conn)).insertId;
+    const checkerRoleId = (await execute(roleSql, ['Checker', 'Operation', bhRoleId, 0, 0, 0, opsPerms], conn)).insertId;
+    const deputyCheckerRoleId = (await execute(roleSql, ['Deputy Checker', 'Operation', checkerRoleId, 0, 0, 0, opsPerms], conn)).insertId;
+    const financeRoleId = (await execute(roleSql, ['Finance', 'Operation', bhRoleId, 0, 0, 0, opsPerms], conn)).insertId;
 
     await recomputeRoleLevels(conn);
 

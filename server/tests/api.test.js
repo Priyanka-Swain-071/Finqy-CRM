@@ -602,20 +602,48 @@ test('10. Role JSON permissions (module -> actions) can be assigned and are enfo
   assert.equal(restored.status, 200);
 });
 
-test('11. Finance reporting candidates, duplicate mobile/email rejection, role edit preserves flags, and dashboard 30d charts', async () => {
+test('11. Reporting strictly follows hierarchy table, single BH enforced, duplicate mobile rejected, role edit preserves flags, and dashboard 30d charts', async () => {
   const admin = await login('admin@company.com');
   const roles = (await api('GET', '/api/roles', null, admin.token)).data.items;
   const hubs = (await api('GET', '/api/locations/hubs', null, admin.token)).data.items;
+  const cities = (await api('GET', '/api/locations/cities', null, admin.token)).data.items;
+  const bhRole = roles.find((r) => r.name === 'BH');
   const financeRole = roles.find((r) => r.name === 'Finance');
   const hrRole = roles.find((r) => r.name === 'HR');
 
-  // Reporting candidates for Finance must include Finance users
+  // Cannot create a duplicate BH user
+  assert.equal(bhRole.isSingleUser, true);
+  const dupBh = await api(
+    'POST',
+    '/api/users',
+    {
+      name: 'Second BH',
+      email: 'bh2@company.com',
+      phone: '9877777700',
+      password: 'Password@123',
+      roleId: bhRole.id,
+      cityId: cities[0].id,
+    },
+    admin.token
+  );
+  assert.equal(dupBh.status, 409);
+
+  // Reporting candidates for Finance must strictly be BH users (parent role per hierarchy table)
   const candidates = await api('GET', `/api/users/reporting-candidates/${financeRole.id}`, null, admin.token);
   assert.equal(candidates.status, 200);
-  const financeMgr = candidates.data.items.find((u) => u.email === 'finance.south@company.com');
-  assert.ok(financeMgr, 'Finance user should appear as reporting candidate for Finance role');
+  const bhMgr = candidates.data.items.find((u) => u.email === 'bh@company.com');
+  assert.ok(bhMgr, 'BH user should appear as reporting candidate for Finance role');
+  assert.ok(
+    !candidates.data.items.some((u) => u.email === 'finance.south@company.com'),
+    'Same-role Finance user should not appear as reporting manager for Finance'
+  );
 
-  // Create another Finance user reporting to financeMgr
+  // Reporting candidates for BH (top-level) must be empty
+  const bhCandidates = await api('GET', `/api/users/reporting-candidates/${bhRole.id}`, null, admin.token);
+  assert.equal(bhCandidates.status, 200);
+  assert.equal(bhCandidates.data.items.length, 0);
+
+  // Create another Finance user reporting to BH
   const createdFin = await api(
     'POST',
     '/api/users',
@@ -625,7 +653,7 @@ test('11. Finance reporting candidates, duplicate mobile/email rejection, role e
       phone: '9877777701',
       password: 'Password@123',
       roleId: financeRole.id,
-      reportingToId: financeMgr.id,
+      reportingToId: bhMgr.id,
       locationId: hubs[0].id,
     },
     admin.token
@@ -642,7 +670,7 @@ test('11. Finance reporting candidates, duplicate mobile/email rejection, role e
       phone: '98777 77701',
       password: 'Password@123',
       roleId: financeRole.id,
-      reportingToId: financeMgr.id,
+      reportingToId: bhMgr.id,
       locationId: hubs[0].id,
     },
     admin.token

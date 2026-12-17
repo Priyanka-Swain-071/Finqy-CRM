@@ -101,6 +101,7 @@ export interface RoleRecord {
   level: number;
   isAdmin: boolean;
   isHr: boolean;
+  isSingleUser?: boolean;
   isActive: boolean;
   permissions: RolePermissions;
   userCount: number;

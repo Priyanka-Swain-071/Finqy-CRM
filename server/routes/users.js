@@ -96,6 +96,18 @@ async function validateAndNormalizeUserPayload(body, existingUserId = null) {
     return { status: 400, error: `Role "${role.name}" is inactive and cannot be assigned.` };
   }
 
+  if (role.is_single_user) {
+    const existingHolder = existingUserId
+      ? await queryOne('SELECT id, name FROM users WHERE role_id = ? AND id != ?', [roleId, existingUserId])
+      : await queryOne('SELECT id, name FROM users WHERE role_id = ?', [roleId]);
+    if (existingHolder) {
+      return {
+        status: 409,
+        error: `Only one user can hold the "${role.name}" role ("${existingHolder.name}" is already assigned).`,
+      };
+    }
+  }
+
   let cityId = null;
   let locationId = null;
 
@@ -126,7 +138,7 @@ async function validateAndNormalizeUserPayload(body, existingUserId = null) {
       const parentRole = await queryOne('SELECT name FROM roles WHERE id = ?', [role.reports_to_role_id]);
       return {
         status: 400,
-        error: `Reporting to is required and must hold role "${role.name}" or parent role "${parentRole ? parentRole.name : 'Parent'}".`,
+        error: `Reporting to is required and must hold the parent role "${parentRole ? parentRole.name : 'Parent'}".`,
       };
     }
     const manager = await queryOne(
@@ -134,25 +146,18 @@ async function validateAndNormalizeUserPayload(body, existingUserId = null) {
       [reportingToId]
     );
     if (!manager) return { status: 400, error: 'Selected reporting manager does not exist.' };
-    if (manager.role_id !== role.reports_to_role_id && manager.role_id !== role.id) {
+    if (manager.role_id !== role.reports_to_role_id) {
       const expectedRole = await queryOne('SELECT name FROM roles WHERE id = ?', [role.reports_to_role_id]);
       return {
         status: 400,
-        error: `Invalid reporting manager: "${manager.name}" holds role "${manager.role_name}", expected "${role.name}" or "${expectedRole ? expectedRole.name : 'Parent'}".`,
+        error: `Invalid reporting manager: "${manager.name}" holds role "${manager.role_name}", expected parent role "${expectedRole ? expectedRole.name : 'Parent'}".`,
       };
     }
   } else if (reportingToId) {
-    const manager = await queryOne(
-      'SELECT u.id, u.name, u.role_id, r.name AS role_name FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = ?',
-      [reportingToId]
-    );
-    if (!manager) return { status: 400, error: 'Selected reporting manager does not exist.' };
-    if (manager.role_id !== role.id) {
-      return {
-        status: 400,
-        error: `Role "${role.name}" has no parent role, so Reporting to must be empty or another "${role.name}" user.`,
-      };
-    }
+    return {
+      status: 400,
+      error: `Role "${role.name}" has no parent role in hierarchy, so Reporting to must be empty.`,
+    };
   }
 
   return {
@@ -162,7 +167,7 @@ async function validateAndNormalizeUserPayload(body, existingUserId = null) {
       phone,
       password,
       roleId,
-      reportingToId,
+      reportingToId: role.reports_to_role_id ? reportingToId : null,
       cityId,
       locationId,
       isActive: isActive ? 1 : 0,
@@ -281,15 +286,17 @@ router.get(
     const role = await queryOne('SELECT id, reports_to_role_id FROM roles WHERE id = ?', [roleId]);
     if (!role) return res.status(404).json({ error: 'Role not found.' });
 
-    const targetRoleIds = role.reports_to_role_id ? [role.id, role.reports_to_role_id] : [role.id];
-    const placeholders = targetRoleIds.map(() => '?').join(',');
+    if (!role.reports_to_role_id) {
+      return res.json({ items: [] });
+    }
+
     const rows = await query(
       `SELECT u.id, u.name, u.email, u.is_active, u.role_id, r.name AS role_name
        FROM users u
        JOIN roles r ON r.id = u.role_id
-       WHERE u.role_id IN (${placeholders})
-       ORDER BY (u.role_id = ?) DESC, u.is_active DESC, u.name ASC`,
-      [...targetRoleIds, role.id]
+       WHERE u.role_id = ?
+       ORDER BY u.is_active DESC, u.name ASC`,
+      [role.reports_to_role_id]
     );
 
     res.json({
@@ -300,7 +307,7 @@ router.get(
         isActive: Boolean(r.is_active),
         roleId: r.role_id,
         roleName: r.role_name,
-        isSameRole: r.role_id === role.id,
+        isSameRole: false,
       })),
     });
   })
