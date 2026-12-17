@@ -14,6 +14,7 @@
   .form-grid {
     grid-template-columns: 1fr;
   }
+
   .col-span-2 {
     grid-column: span 1 !important;
   }
@@ -68,6 +69,7 @@
 
 .has-error .field-input {
   border-color: var(--danger);
+
   &:focus {
     box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.18);
   }
@@ -185,30 +187,6 @@
   color: var(--text-muted);
 }
 
-.perm-json-preview {
-  border-top: 1px solid var(--border);
-  background: #0f172a;
-  color: #e2e8f0;
-  padding: 10px 12px;
-
-  pre {
-    margin: 4px 0 0;
-    font-family: var(--font-mono);
-    font-size: 0.74rem;
-    line-height: 1.4;
-    white-space: pre-wrap;
-    word-break: break-word;
-  }
-}
-
-.perm-json-head {
-  font-size: 0.69rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: #94a3b8;
-}
-
 .checkbox-pill {
   display: inline-flex;
   align-items: center;
@@ -292,8 +270,9 @@
   transition: transform 0.18s ease;
 }
 
-.toggle-checkbox:checked + .toggle-track {
+.toggle-checkbox:checked+.toggle-track {
   background: var(--primary);
+
   .toggle-thumb {
     transform: translateX(18px);
   }
@@ -328,5 +307,7 @@
 }
 
 @keyframes spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }

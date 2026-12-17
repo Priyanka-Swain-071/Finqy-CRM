@@ -315,3 +315,30 @@ export interface DashboardSummary {
   totalLeads: number;
 }
 
+export interface DashboardDayPoint {
+  date: string;
+  label: string;
+  newUsers: number;
+  activeUsers: number;
+  newLeads: number;
+}
+
+export interface DashboardCharts {
+  last30Days: DashboardDayPoint[];
+  last30DaysSummary: {
+    newUsers30d: number;
+    activeUsers30d: number;
+    newLeads30d: number;
+  };
+  usersByTeam: Array<{
+    team: TeamType;
+    total: number;
+    active: number;
+    inactive: number;
+  }>;
+  leadsByOpsStatus: Array<{
+    status: string;
+    count: number;
+  }>;
+}
+

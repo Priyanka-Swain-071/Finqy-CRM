@@ -2,7 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const path = require('node:path');
 const fs = require('node:fs');
-const { queryOne } = require('./db');
+const { query, queryOne } = require('./db');
 const { runMigrations } = require('./migrate');
 const { seedDatabase } = require('./seed');
 const { requireAuth } = require('./middleware/auth');
@@ -72,6 +72,11 @@ async function createApp() {
         totalLocations,
         pendingActivations,
         totalLeads,
+        todayRow,
+        users30Rows,
+        leads30Rows,
+        usersByTeamRows,
+        leadsByOpsRows,
       ] = await Promise.all([
         queryOne('SELECT COUNT(*) AS c FROM users'),
         queryOne('SELECT COUNT(*) AS c FROM users WHERE is_active = 1'),
@@ -82,7 +87,77 @@ async function createApp() {
         queryOne('SELECT COUNT(*) AS c FROM locations WHERE is_active = 1'),
         queryOne("SELECT COUNT(*) AS c FROM portal_activation_requests WHERE status = 'Pending'"),
         queryOne('SELECT COUNT(*) AS c FROM leads'),
+        queryOne("SELECT DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS today"),
+        query(
+          `SELECT DATE_FORMAT(created_at, '%Y-%m-%d') AS day,
+                  COUNT(*) AS total_cnt,
+                  SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) AS active_cnt
+           FROM users
+           WHERE created_at >= DATE_SUB(CURDATE(), INTERVAL 29 DAY)
+           GROUP BY DATE_FORMAT(created_at, '%Y-%m-%d')
+           ORDER BY day ASC`
+        ),
+        query(
+          `SELECT DATE_FORMAT(created_at, '%Y-%m-%d') AS day,
+                  COUNT(*) AS total_cnt
+           FROM leads
+           WHERE created_at >= DATE_SUB(CURDATE(), INTERVAL 29 DAY)
+           GROUP BY DATE_FORMAT(created_at, '%Y-%m-%d')
+           ORDER BY day ASC`
+        ),
+        query(
+          `SELECT r.team,
+                  COUNT(*) AS total,
+                  SUM(CASE WHEN u.is_active = 1 THEN 1 ELSE 0 END) AS active_cnt
+           FROM users u
+           JOIN roles r ON r.id = u.role_id
+           GROUP BY r.team
+           ORDER BY total DESC`
+        ),
+        query(
+          `SELECT ops_status AS status, COUNT(*) AS count
+           FROM leads
+           GROUP BY ops_status`
+        ),
       ]);
+
+      const usersDayMap = new Map(
+        users30Rows.map((r) => [
+          r.day,
+          { total: Number(r.total_cnt), active: Number(r.active_cnt) },
+        ])
+      );
+      const leadsDayMap = new Map(leads30Rows.map((r) => [r.day, Number(r.total_cnt)]));
+
+      const [yr, mo, dy] = String(todayRow.today).split('-').map(Number);
+      const anchorUtc = Date.UTC(yr, mo - 1, dy);
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+      const last30Days = [];
+      let newUsers30d = 0;
+      let activeUsers30d = 0;
+      let newLeads30d = 0;
+
+      for (let i = 29; i >= 0; i--) {
+        const dt = new Date(anchorUtc - i * 86400000);
+        const y = dt.getUTCFullYear();
+        const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+        const d = String(dt.getUTCDate()).padStart(2, '0');
+        const iso = `${y}-${m}-${d}`;
+        const label = `${months[dt.getUTCMonth()]} ${dt.getUTCDate()}`;
+        const uStats = usersDayMap.get(iso) || { total: 0, active: 0 };
+        const lCount = leadsDayMap.get(iso) || 0;
+        newUsers30d += uStats.total;
+        activeUsers30d += uStats.active;
+        newLeads30d += lCount;
+        last30Days.push({
+          date: iso,
+          label,
+          newUsers: uStats.total,
+          activeUsers: uStats.active,
+          newLeads: lCount,
+        });
+      }
 
       res.json({
         stats: {
@@ -95,6 +170,24 @@ async function createApp() {
           totalLocations: Number(totalLocations.c),
           pendingActivations: Number(pendingActivations.c),
           totalLeads: Number(totalLeads.c),
+        },
+        charts: {
+          last30Days,
+          last30DaysSummary: {
+            newUsers30d,
+            activeUsers30d,
+            newLeads30d,
+          },
+          usersByTeam: usersByTeamRows.map((r) => ({
+            team: r.team,
+            total: Number(r.total),
+            active: Number(r.active_cnt),
+            inactive: Number(r.total) - Number(r.active_cnt),
+          })),
+          leadsByOpsStatus: leadsByOpsRows.map((r) => ({
+            status: r.status,
+            count: Number(r.count),
+          })),
         },
       });
     })

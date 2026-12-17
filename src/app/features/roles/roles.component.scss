@@ -76,6 +76,12 @@
   font-size: 0.78rem;
   color: var(--text-muted);
 }
+.node-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
 .edit-hint {
   font-size: 0.76rem;
   font-weight: 600;

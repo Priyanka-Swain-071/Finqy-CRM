@@ -13,7 +13,7 @@ import {
 import { DataTableComponent } from '../../shared/components/data-table/data-table.component';
 import { TableCellDirective, TableColumn } from '../../shared/components/data-table/data-table.types';
 import { GlobalFormComponent } from '../../shared/components/global-form/global-form.component';
-import { GlobalFormField } from '../../shared/components/global-form/global-form.types';
+import { FormFieldChangeEvent, GlobalFormField } from '../../shared/components/global-form/global-form.types';
 import { ModalComponent } from '../../shared/components/modal/modal.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { IconComponent } from '../../shared/components/icon/icon.component';
@@ -76,7 +76,7 @@ export class RolesComponent implements OnInit {
     { key: 'team', label: 'Team', sortable: true },
     { key: 'level', label: 'Level', sortable: true },
     { key: 'reportsToRoleName', label: 'Reports To' },
-    { key: 'permissions', label: 'Permissions (JSON)' },
+    { key: 'permissions', label: 'Permissions' },
     { key: 'userCount', label: 'Users' },
     { key: 'isActive', label: 'Status' },
     { key: 'actions', label: 'Actions', align: 'right' },
@@ -89,12 +89,37 @@ export class RolesComponent implements OnInit {
       type: 'permissions',
       colSpan: 2,
       permissionModules: this.permissionCatalog(),
+      hint: 'Check or uncheck any action to save permissions immediately.',
     },
   ]);
 
+  private getDescendantIds(roleId: number): Set<number> {
+    const childrenMap = new Map<number, number[]>();
+    for (const r of this.roles()) {
+      if (r.reportsToRoleId) {
+        if (!childrenMap.has(r.reportsToRoleId)) childrenMap.set(r.reportsToRoleId, []);
+        childrenMap.get(r.reportsToRoleId)!.push(r.id);
+      }
+    }
+    const result = new Set<number>();
+    const queue = [roleId];
+    while (queue.length > 0) {
+      const curr = queue.shift()!;
+      for (const childId of childrenMap.get(curr) || []) {
+        if (!result.has(childId)) {
+          result.add(childId);
+          queue.push(childId);
+        }
+      }
+    }
+    return result;
+  }
+
   readonly formFields = computed<GlobalFormField[]>(() => {
     const editingId = this.editingRole()?.id;
-    const otherRoles = this.roles().filter((r) => r.id !== editingId);
+    const descendants = editingId ? this.getDescendantIds(editingId) : new Set<number>();
+    const parentCandidates = this.roles().filter((r) => r.id !== editingId && !descendants.has(r.id));
+    const childCandidates = this.roles().filter((r) => r.id !== editingId);
 
     return [
       {
@@ -121,34 +146,21 @@ export class RolesComponent implements OnInit {
         type: 'select',
         colSpan: 2,
         emptyOptionLabel: 'None (Top-Level Role)',
-        options: otherRoles.map((r) => ({
+        options: parentCandidates.map((r) => ({
           label: `${r.name} — ${r.team} (Current Level ${r.level})`,
           value: r.id,
         })),
       },
       {
         key: 'reparentChildRoleIds',
-        label: 'Insert Between Roles: Move Subordinate Role(s) Under This Role (Optional)',
+        label: 'Insert Between / Move Subordinate Role(s) Under This Role (Optional)',
         type: 'multiselect',
         colSpan: 2,
-        hidden: () => Boolean(editingId),
-        options: otherRoles.map((r) => ({
+        options: childCandidates.map((r) => ({
           label: `${r.name} (currently reports to ${r.reportsToRoleName || 'None'})`,
           value: r.id,
         })),
         hint: 'Example: Set Reports To = PDD and select RTO here to insert RTO Zonal Head between RTO and PDD.',
-      },
-      {
-        key: 'isAdmin',
-        label: 'Admin Panel Access',
-        type: 'toggle',
-        hint: 'Allow users with this role to open Admin Panel modules.',
-      },
-      {
-        key: 'isHr',
-        label: 'HR Verification Access',
-        type: 'toggle',
-        hint: 'Allow users with this role to approve/reject portal activation requests.',
       },
       {
         key: 'permissions',
@@ -156,7 +168,7 @@ export class RolesComponent implements OnInit {
         type: 'permissions',
         colSpan: 2,
         permissionModules: this.permissionCatalog(),
-        hint: 'Stored as JSON mapping each module key (e.g. Lead) to allowed actions (Create, View, Update, Delete).',
+        hint: 'Select Create, View, Update, or Delete actions per module.',
       },
     ];
   });
@@ -179,14 +191,12 @@ export class RolesComponent implements OnInit {
     }
   }
 
-  openCreate(): void {
+  openCreate(parentRole: RoleRecord | null = null): void {
     this.editingRole.set(null);
     this.formInitial.set({
-      team: 'Operation',
-      reportsToRoleId: null,
+      team: parentRole?.team || 'Operation',
+      reportsToRoleId: parentRole?.id ?? null,
       reparentChildRoleIds: [],
-      isAdmin: false,
-      isHr: false,
       permissions: { Lead: ['View', 'Update'], Team: ['View'], ActivationRequests: ['View'] },
     });
     this.formOpen.set(true);
@@ -194,12 +204,14 @@ export class RolesComponent implements OnInit {
 
   openEdit(role: RoleRecord): void {
     this.editingRole.set(role);
+    const directChildIds = this.roles()
+      .filter((r) => r.reportsToRoleId === role.id)
+      .map((r) => r.id);
     this.formInitial.set({
       name: role.name,
       team: role.team,
       reportsToRoleId: role.reportsToRoleId,
-      isAdmin: role.isAdmin,
-      isHr: role.isHr,
+      reparentChildRoleIds: directChildIds,
       permissions: role.permissions || {},
     });
     this.formOpen.set(true);
@@ -207,6 +219,27 @@ export class RolesComponent implements OnInit {
 
   openPermissions(role: RoleRecord): void {
     this.permModalRole.set(role);
+  }
+
+  async onPermCheckboxChange(ev: FormFieldChangeEvent): Promise<void> {
+    if (ev.key !== 'permissions') return;
+    const role = this.permModalRole();
+    if (!role) return;
+    try {
+      const perms = (ev.value || {}) as RolePermissions;
+      const res = await this.api.updateRolePermissions(role.id, perms);
+      this.toast.success('Permission Saved', res.message);
+      this.roles.set(res.roles);
+      this.permModalRole.set(res.role);
+      const treeRes = await this.api.getRolesTree();
+      this.treeRoots.set(treeRes.roots);
+      if (this.auth.currentUser()?.roleId === role.id) {
+        await this.auth.refreshMe();
+      }
+    } catch (err: unknown) {
+      const msg = (err as { error?: { error?: string } })?.error?.error || 'Could not update permissions.';
+      this.toast.error('Permission Error', msg);
+    }
   }
 
   async saveRolePermissions(val: Record<string, unknown>): Promise<void> {
@@ -230,13 +263,13 @@ export class RolesComponent implements OnInit {
     }
   }
 
-  permissionEntries(perms?: RolePermissions): Array<{ module: string; shortActions: string }> {
+  permissionEntries(perms?: RolePermissions): Array<{ module: string; actionsLabel: string }> {
     if (!perms) return [];
     return Object.entries(perms)
       .filter(([, acts]) => Array.isArray(acts) && acts.length > 0)
       .map(([module, acts]) => ({
         module,
-        shortActions: acts.map((a) => a[0]).join('·'),
+        actionsLabel: acts.join(', '),
       }));
   }
 

@@ -51,7 +51,7 @@ const USER_SELECT_SQL = `
 async function validateAndNormalizeUserPayload(body, existingUserId = null) {
   const name = String(body.name || '').trim();
   const email = String(body.email || '').trim().toLowerCase();
-  const phone = String(body.phone || '').trim();
+  const phone = String(body.phone || '').replace(/\s+/g, '').trim();
   const password = body.password !== undefined ? String(body.password) : '';
   const roleId = Number(body.roleId);
   const reportingToId = body.reportingToId ? Number(body.reportingToId) : null;
@@ -64,7 +64,7 @@ async function validateAndNormalizeUserPayload(body, existingUserId = null) {
     return { status: 400, error: 'A valid email address is required.' };
   }
   if (!phone || phone.length < 7) {
-    return { status: 400, error: 'A valid phone number (at least 7 digits) is required.' };
+    return { status: 400, error: 'A valid mobile number (at least 7 digits) is required.' };
   }
   if (!existingUserId && password.length < 6) {
     return { status: 400, error: 'Password is required and must be at least 6 characters.' };
@@ -84,10 +84,10 @@ async function validateAndNormalizeUserPayload(body, existingUserId = null) {
   }
 
   const dupPhone = existingUserId
-    ? await queryOne('SELECT id FROM users WHERE phone = ? AND id != ?', [phone, existingUserId])
-    : await queryOne('SELECT id FROM users WHERE phone = ?', [phone]);
+    ? await queryOne("SELECT id FROM users WHERE REPLACE(phone, ' ', '') = ? AND id != ?", [phone, existingUserId])
+    : await queryOne("SELECT id FROM users WHERE REPLACE(phone, ' ', '') = ?", [phone]);
   if (dupPhone) {
-    return { status: 409, error: `A user with phone "${phone}" already exists.` };
+    return { status: 409, error: `A user with mobile number "${phone}" already exists.` };
   }
 
   const role = await queryOne('SELECT * FROM roles WHERE id = ?', [roleId]);
@@ -126,7 +126,7 @@ async function validateAndNormalizeUserPayload(body, existingUserId = null) {
       const parentRole = await queryOne('SELECT name FROM roles WHERE id = ?', [role.reports_to_role_id]);
       return {
         status: 400,
-        error: `Reporting to is required and must hold the parent role "${parentRole ? parentRole.name : 'Parent'}".`,
+        error: `Reporting to is required and must hold role "${role.name}" or parent role "${parentRole ? parentRole.name : 'Parent'}".`,
       };
     }
     const manager = await queryOne(
@@ -134,18 +134,25 @@ async function validateAndNormalizeUserPayload(body, existingUserId = null) {
       [reportingToId]
     );
     if (!manager) return { status: 400, error: 'Selected reporting manager does not exist.' };
-    if (manager.role_id !== role.reports_to_role_id) {
+    if (manager.role_id !== role.reports_to_role_id && manager.role_id !== role.id) {
       const expectedRole = await queryOne('SELECT name FROM roles WHERE id = ?', [role.reports_to_role_id]);
       return {
         status: 400,
-        error: `Invalid reporting manager: "${manager.name}" holds role "${manager.role_name}", expected parent role "${expectedRole ? expectedRole.name : 'Parent'}".`,
+        error: `Invalid reporting manager: "${manager.name}" holds role "${manager.role_name}", expected "${role.name}" or "${expectedRole ? expectedRole.name : 'Parent'}".`,
       };
     }
   } else if (reportingToId) {
-    return {
-      status: 400,
-      error: `Role "${role.name}" has no parent role in hierarchy, so Reporting to must be empty.`,
-    };
+    const manager = await queryOne(
+      'SELECT u.id, u.name, u.role_id, r.name AS role_name FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = ?',
+      [reportingToId]
+    );
+    if (!manager) return { status: 400, error: 'Selected reporting manager does not exist.' };
+    if (manager.role_id !== role.id) {
+      return {
+        status: 400,
+        error: `Role "${role.name}" has no parent role, so Reporting to must be empty or another "${role.name}" user.`,
+      };
+    }
   }
 
   return {
@@ -155,7 +162,7 @@ async function validateAndNormalizeUserPayload(body, existingUserId = null) {
       phone,
       password,
       roleId,
-      reportingToId: role.reports_to_role_id ? reportingToId : null,
+      reportingToId,
       cityId,
       locationId,
       isActive: isActive ? 1 : 0,
@@ -244,13 +251,14 @@ router.get(
   '/by-role/:roleId',
   requirePermission('Users', 'View'),
   asyncHandler(async (req, res) => {
+    const roleId = Number(req.params.roleId);
     const rows = await query(
       `SELECT u.id, u.name, u.email, u.is_active, r.name AS role_name
        FROM users u
        JOIN roles r ON r.id = u.role_id
        WHERE u.role_id = ?
        ORDER BY u.is_active DESC, u.name ASC`,
-      [Number(req.params.roleId)]
+      [roleId]
     );
 
     res.json({
@@ -260,6 +268,39 @@ router.get(
         email: r.email,
         isActive: Boolean(r.is_active),
         roleName: r.role_name,
+      })),
+    });
+  })
+);
+
+router.get(
+  '/reporting-candidates/:roleId',
+  requirePermission('Users', 'View'),
+  asyncHandler(async (req, res) => {
+    const roleId = Number(req.params.roleId);
+    const role = await queryOne('SELECT id, reports_to_role_id FROM roles WHERE id = ?', [roleId]);
+    if (!role) return res.status(404).json({ error: 'Role not found.' });
+
+    const targetRoleIds = role.reports_to_role_id ? [role.id, role.reports_to_role_id] : [role.id];
+    const placeholders = targetRoleIds.map(() => '?').join(',');
+    const rows = await query(
+      `SELECT u.id, u.name, u.email, u.is_active, u.role_id, r.name AS role_name
+       FROM users u
+       JOIN roles r ON r.id = u.role_id
+       WHERE u.role_id IN (${placeholders})
+       ORDER BY (u.role_id = ?) DESC, u.is_active DESC, u.name ASC`,
+      [...targetRoleIds, role.id]
+    );
+
+    res.json({
+      items: rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        email: r.email,
+        isActive: Boolean(r.is_active),
+        roleId: r.role_id,
+        roleName: r.role_name,
+        isSameRole: r.role_id === role.id,
       })),
     });
   })

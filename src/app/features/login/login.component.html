@@ -3,34 +3,45 @@
     <div class="hero-content">
       <div class="hero-badge">
         <app-icon name="sparkles" [size]="16" />
-        <span>Angular 19 · Enterprise Admin Panel</span>
+        <span>B2B Automotive &amp; Finance CRM</span>
       </div>
-      <h1>User, Location &amp; Dynamic Role Hierarchy</h1>
+      <h1>One Unified CRM for Sales, Territory &amp; Operations</h1>
       <p class="hero-lead">
-        Manage multi-tier sales and operations teams, city-to-location lead routing,
-        downline-scoped visibility, and HR-verified portal ID activations.
+        Streamline B2B lead punching, territory accountability, and multi-stage operations verification—built to
+        eliminate handoff delays and give every stakeholder real-time visibility.
       </p>
 
       <div class="feature-list">
         <div class="feature-item">
-          <div class="f-icon"><app-icon name="git-branch" [size]="18" /></div>
+          <div class="f-icon"><app-icon name="target" [size]="18" /></div>
           <div>
-            <strong>Data-Driven Role Tree</strong>
-            <span>Insert roles anywhere in the chain with automatic level recalculation.</span>
+            <strong>Faster Lead-to-Approval Turnaround</strong>
+            <span>Leads punched by Sales route instantly to reporting managers (AM &amp; RH) and location-mapped RTO
+              &amp; Checker teams.</span>
           </div>
         </div>
         <div class="feature-item">
-          <div class="f-icon"><app-icon name="target" [size]="18" /></div>
+          <div class="f-icon"><app-icon name="map-pin" [size]="18" /></div>
           <div>
-            <strong>City → Location Lead Routing</strong>
-            <span>Operations users automatically see leads matching their mapped hub.</span>
+            <strong>City-to-Hub Territory Clarity</strong>
+            <span>Map Sales reps to cities and Operations teams to regional hubs so every deal reaches the right desk
+              automatically.</span>
+          </div>
+        </div>
+        <div class="feature-item">
+          <div class="f-icon"><app-icon name="git-branch" [size]="18" /></div>
+          <div>
+            <strong>Flexible Hierarchy &amp; Role Access</strong>
+            <span>Scale reporting chains anytime and control module-level permissions cleanly without operational
+              bottlenecks.</span>
           </div>
         </div>
         <div class="feature-item">
           <div class="f-icon"><app-icon name="shield-check" [size]="18" /></div>
           <div>
-            <strong>HR Portal ID Verification</strong>
-            <span>Managers request activation for downlines; HR approves with audit trail.</span>
+            <strong>Governed Portal Onboarding</strong>
+            <span>Managers request access for field teams while HR verifies and activates portal IDs with a full audit
+              trail.</span>
           </div>
         </div>
       </div>
@@ -47,41 +58,32 @@
       <form [formGroup]="form" (ngSubmit)="onSubmit()" class="login-form" novalidate>
         <div class="field" [class.has-error]="hasFieldError('email')">
           <label for="login-email">Email Address</label>
-          <input
-            id="login-email"
-            type="email"
-            formControlName="email"
-            placeholder="admin@company.com"
-          />
+          <input id="login-email" type="email" formControlName="email" placeholder="admin@company.com" />
           @if (hasFieldError('email')) {
-            <div class="field-error">{{ getFieldError('email') }}</div>
+          <div class="field-error">{{ getFieldError('email') }}</div>
           }
         </div>
 
         <div class="field" [class.has-error]="hasFieldError('password')">
           <label for="login-pwd">Password</label>
           <div class="pwd-wrap">
-            <input
-              id="login-pwd"
-              [type]="showPwd() ? 'text' : 'password'"
-              formControlName="password"
-              placeholder="Enter password"
-            />
+            <input id="login-pwd" [type]="showPwd() ? 'text' : 'password'" formControlName="password"
+              placeholder="Enter password" />
             <button type="button" class="eye-btn" (click)="showPwd.set(!showPwd())">
               <app-icon [name]="showPwd() ? 'eye-off' : 'eye'" [size]="16" />
             </button>
           </div>
           @if (hasFieldError('password')) {
-            <div class="field-error">{{ getFieldError('password') }}</div>
+          <div class="field-error">{{ getFieldError('password') }}</div>
           }
         </div>
 
         <button type="submit" class="btn btn-primary login-btn" [disabled]="loading()">
           @if (loading()) {
-            Signing in...
+          Signing in...
           } @else {
-            <app-icon name="lock" [size]="16" />
-            Sign In
+          <app-icon name="lock" [size]="16" />
+          Sign In
           }
         </button>
       </form>

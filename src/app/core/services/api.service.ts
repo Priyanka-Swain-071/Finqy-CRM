@@ -4,6 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import {
   ActivationRequest,
   CityRecord,
+  DashboardCharts,
   DashboardSummary,
   LeadCityOption,
   LeadRecord,
@@ -28,7 +29,9 @@ export class ApiService {
 
   // Dashboard
   getDashboardSummary() {
-    return firstValueFrom(this.http.get<{ stats: DashboardSummary }>('/api/dashboard/summary'));
+    return firstValueFrom(
+      this.http.get<{ stats: DashboardSummary; charts?: DashboardCharts }>('/api/dashboard/summary')
+    );
   }
 
   // Users
@@ -47,6 +50,22 @@ export class ApiService {
       this.http.get<{ items: { id: number; name: string; email: string; isActive: boolean; roleName: string }[] }>(
         `/api/users/by-role/${roleId}`
       )
+    );
+  }
+
+  getReportingCandidatesForRole(roleId: number) {
+    return firstValueFrom(
+      this.http.get<{
+        items: {
+          id: number;
+          name: string;
+          email: string;
+          isActive: boolean;
+          roleId: number;
+          roleName: string;
+          isSameRole: boolean;
+        }[];
+      }>(`/api/users/reporting-candidates/${roleId}`)
     );
   }
 

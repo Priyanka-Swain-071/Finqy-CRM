@@ -124,7 +124,7 @@ export class UsersComponent implements OnInit {
       { key: 'email', label: 'Email Address', type: 'email', required: true, placeholder: 'arjun@company.com' },
       {
         key: 'phone',
-        label: 'Phone Number',
+        label: 'Mobile Number',
         type: 'tel',
         required: true,
         minLength: 7,
@@ -151,18 +151,24 @@ export class UsersComponent implements OnInit {
       {
         key: 'reportingToId',
         label: hasParentRole
-          ? `Reporting To (${role?.reportsToRoleName})`
-          : 'Reporting To',
+          ? `Reporting To (${role?.name} / ${role?.reportsToRoleName})`
+          : role
+            ? `Reporting To (${role.name} - Optional)`
+            : 'Reporting To',
         type: 'select',
         required: hasParentRole,
         emptyOptionLabel: hasParentRole
-          ? `Select ${role?.reportsToRoleName} manager`
-          : 'No parent role in hierarchy',
+          ? `Select ${role?.name} or ${role?.reportsToRoleName} manager`
+          : role
+            ? `None (Top-level ${role.name}) or select ${role.name}`
+            : 'Select role first',
         options: this.managerOptions(),
-        disabled: () => !hasParentRole,
+        disabled: () => !role,
         hint: hasParentRole
-          ? `Filtered to users holding parent role "${role?.reportsToRoleName}".`
-          : 'Top-level role has no reporting manager.',
+          ? `Shows users holding "${role?.name}" and parent role "${role?.reportsToRoleName}".`
+          : role
+            ? `Optional for top-level role "${role.name}"; shows other "${role.name}" users if any.`
+            : 'Select a role to load reporting users.',
       },
       {
         key: 'cityId',
@@ -303,12 +309,7 @@ export class UsersComponent implements OnInit {
       this.managerOptions.set([]);
       return;
     }
-    const role = this.roles().find((r) => r.id === roleId);
-    if (!role?.reportsToRoleId) {
-      this.managerOptions.set([]);
-      return;
-    }
-    const res = await this.api.getUsersByRole(role.reportsToRoleId);
+    const res = await this.api.getReportingCandidatesForRole(roleId);
     const editingId = this.editingUser()?.id;
     this.managerOptions.set(
       res.items
@@ -334,8 +335,9 @@ export class UsersComponent implements OnInit {
       this.formOpen.set(false);
       await this.loadUsers();
     } catch (err: unknown) {
-      const msg = (err as { error?: { error?: string } })?.error?.error || 'Could not save user.';
-      this.toast.error('Validation Error', msg);
+      const httpErr = err as { status?: number; error?: { error?: string } };
+      const msg = httpErr?.error?.error || 'Could not save user.';
+      this.toast.error(httpErr?.status === 409 ? 'Duplicate Email / Mobile' : 'Validation Error', msg);
     } finally {
       this.saving.set(false);
     }

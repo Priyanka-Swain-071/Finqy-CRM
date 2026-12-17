@@ -63,14 +63,14 @@ async function findBrokenUsersForRoleParentChange(targetRoleId, newParentRoleId,
 
   const candidateManagers = newParentRoleId
     ? await query(
-        `SELECT u.id, u.name, u.email, r.name AS role_name
+      `SELECT u.id, u.name, u.email, r.name AS role_name
          FROM users u
          JOIN roles r ON r.id = u.role_id
          WHERE u.role_id = ? AND u.is_active = 1
          ORDER BY u.name ASC`,
-        [newParentRoleId],
-        conn
-      )
+      [newParentRoleId],
+      conn
+    )
     : [];
 
   return { affectedUsers, candidateManagers };
@@ -252,8 +252,11 @@ router.put(
     const name = String(req.body?.name || '').trim();
     const team = String(req.body?.team || '').trim();
     const reportsToRoleId = req.body?.reportsToRoleId ? Number(req.body.reportsToRoleId) : null;
-    const isAdmin = req.body?.isAdmin ? 1 : 0;
-    const isHr = req.body?.isHr ? 1 : 0;
+    const isAdmin = req.body?.isAdmin === undefined ? existing.is_admin : req.body.isAdmin ? 1 : 0;
+    const isHr = req.body?.isHr === undefined ? existing.is_hr : req.body.isHr ? 1 : 0;
+    const reparentChildRoleIds = Array.isArray(req.body?.reparentChildRoleIds)
+      ? req.body.reparentChildRoleIds.map(Number).filter(Boolean)
+      : [];
     const reassignments = req.body?.reassignments || {};
 
     if (!name) return res.status(400).json({ error: 'Role name is required.' });
@@ -342,6 +345,42 @@ router.put(
         [name, team, reportsToRoleId, isAdmin, isHr, JSON.stringify(nextPermissions), roleId],
         conn
       );
+
+      for (const childRoleId of reparentChildRoleIds) {
+        if (childRoleId === roleId || childRoleId === reportsToRoleId) continue;
+        if (await wouldCreateRoleCycle(childRoleId, roleId, conn)) continue;
+
+        const { affectedUsers, candidateManagers } = await findBrokenUsersForRoleParentChange(
+          childRoleId,
+          roleId,
+          conn
+        );
+
+        if (affectedUsers.length > 0) {
+          const applied = await applyManagerReassignments(affectedUsers, roleId, reassignments, conn);
+          if (applied.error) {
+            const childRole = await queryOne('SELECT id, name FROM roles WHERE id = ?', [childRoleId], conn);
+            const conflictErr = new Error(
+              `Moving "${childRole?.name}" under "${name}" affects ${affectedUsers.length} user(s) whose Reporting To must be updated.`
+            );
+            conflictErr.statusCode = 409;
+            conflictErr.payload = {
+              code: 'REASSIGNMENT_REQUIRED',
+              error: conflictErr.message,
+              affectedRole: childRole,
+              affectedUsers,
+              candidateManagers,
+            };
+            throw conflictErr;
+          }
+        }
+
+        await execute(
+          'UPDATE roles SET reports_to_role_id = ?, updated_at = NOW() WHERE id = ?',
+          [roleId, childRoleId],
+          conn
+        );
+      }
 
       await recomputeRoleLevels(conn);
       const roles = await getAllRolesFormatted(conn);

@@ -1,203 +1,145 @@
 <form [formGroup]="form" (ngSubmit)="onSubmit()" class="global-form" novalidate>
   <div class="form-grid">
     @for (field of fields(); track field.key) {
-      @if (!isHidden(field)) {
-        <div
-          class="form-field"
-          [class.col-span-2]="field.colSpan === 2"
-          [class.has-error]="hasError(field.key)"
-        >
-          @if (field.type !== 'toggle') {
-            <label class="field-label" [attr.for]="'gf-' + field.key">
-              {{ field.label }}
-              @if (isRequired(field)) {
-                <span class="req">*</span>
-              }
-            </label>
-          }
+    @if (!isHidden(field)) {
+    <div class="form-field" [class.col-span-2]="field.colSpan === 2" [class.has-error]="hasError(field.key)">
+      @if (field.type !== 'toggle') {
+      <label class="field-label" [attr.for]="'gf-' + field.key">
+        {{ field.label }}
+        @if (isRequired(field)) {
+        <span class="req">*</span>
+        }
+      </label>
+      }
 
-          @switch (field.type) {
-            @case ('select') {
-              <select
-                [id]="'gf-' + field.key"
-                class="field-input"
-                [formControlName]="field.key"
-              >
-                <option [ngValue]="null">
-                  {{ field.emptyOptionLabel || ('Select ' + field.label) }}
-                </option>
-                @for (opt of field.options || []; track opt.value) {
-                  <option [ngValue]="opt.value" [disabled]="opt.disabled">
-                    {{ opt.label }}
-                  </option>
+      @switch (field.type) {
+      @case ('select') {
+      <select [id]="'gf-' + field.key" class="field-input" [formControlName]="field.key">
+        <option [ngValue]="null">
+          {{ field.emptyOptionLabel || ('Select ' + field.label) }}
+        </option>
+        @for (opt of field.options || []; track opt.value) {
+        <option [ngValue]="opt.value" [disabled]="opt.disabled">
+          {{ opt.label }}
+        </option>
+        }
+      </select>
+      }
+
+      @case ('multiselect') {
+      <div class="multiselect-box">
+        @if ((field.options || []).length === 0) {
+        <div class="multiselect-empty">No options available</div>
+        } @else {
+        @for (opt of field.options || []; track opt.value) {
+        <label class="checkbox-pill" [class.checked]="isMultiSelected(field.key, opt.value)">
+          <input type="checkbox" [checked]="isMultiSelected(field.key, opt.value)"
+            (change)="toggleMultiValue(field.key, opt.value)" />
+          <span>{{ opt.label }}</span>
+        </label>
+        }
+        }
+      </div>
+      }
+
+      @case ('permissions') {
+      <div class="perm-matrix-wrap">
+        <table class="perm-table">
+          <thead>
+            <tr>
+              <th>Module</th>
+              <th>Create</th>
+              <th>View</th>
+              <th>Update</th>
+              <th>Delete</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (mod of field.permissionModules || []; track mod.module) {
+            <tr>
+              <td>
+                <div class="perm-mod-name">{{ mod.label }}</div>
+                @if (mod.description) {
+                <div class="perm-mod-desc">{{ mod.description }}</div>
                 }
-              </select>
-            }
-
-            @case ('multiselect') {
-              <div class="multiselect-box">
-                @if ((field.options || []).length === 0) {
-                  <div class="multiselect-empty">No options available</div>
+              </td>
+              @for (act of permActions; track act) {
+              <td class="perm-check-cell">
+                @if (mod.actions.includes(act)) {
+                <input type="checkbox" [checked]="hasPermAction(field.key, mod.module, act)"
+                  (change)="togglePermAction(field.key, mod.module, act, mod.actions)" />
                 } @else {
-                  @for (opt of field.options || []; track opt.value) {
-                    <label class="checkbox-pill" [class.checked]="isMultiSelected(field.key, opt.value)">
-                      <input
-                        type="checkbox"
-                        [checked]="isMultiSelected(field.key, opt.value)"
-                        (change)="toggleMultiValue(field.key, opt.value)"
-                      />
-                      <span>{{ opt.label }}</span>
-                    </label>
-                  }
+                <span class="perm-na">—</span>
                 }
-              </div>
+              </td>
+              }
+            </tr>
             }
+          </tbody>
+        </table>
+      </div>
+      }
 
-            @case ('permissions') {
-              <div class="perm-matrix-wrap">
-                <table class="perm-table">
-                  <thead>
-                    <tr>
-                      <th>Module</th>
-                      <th>Create</th>
-                      <th>View</th>
-                      <th>Update</th>
-                      <th>Delete</th>
-                      <th>All</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (mod of field.permissionModules || []; track mod.module) {
-                      <tr>
-                        <td>
-                          <div class="perm-mod-name">{{ mod.label }}</div>
-                          @if (mod.description) {
-                            <div class="perm-mod-desc">{{ mod.description }}</div>
-                          }
-                        </td>
-                        @for (act of permActions; track act) {
-                          <td class="perm-check-cell">
-                            @if (mod.actions.includes(act)) {
-                              <input
-                                type="checkbox"
-                                [checked]="hasPermAction(field.key, mod.module, act)"
-                                (change)="togglePermAction(field.key, mod.module, act, mod.actions)"
-                              />
-                            } @else {
-                              <span class="perm-na">—</span>
-                            }
-                          </td>
-                        }
-                        <td class="perm-check-cell">
-                          <input
-                            type="checkbox"
-                            [checked]="hasAllPermActions(field.key, mod.module, mod.actions)"
-                            (change)="toggleAllPermActions(field.key, mod.module, mod.actions)"
-                          />
-                        </td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-                <div class="perm-json-preview">
-                  <div class="perm-json-head">Permission JSON (module → actions)</div>
-                  <pre>{{ formatPermissionsJson(field.key) }}</pre>
-                </div>
-              </div>
-            }
+      @case ('textarea') {
+      <textarea [id]="'gf-' + field.key" class="field-input field-textarea" [formControlName]="field.key"
+        [rows]="field.rows || 3" [placeholder]="field.placeholder || ''"></textarea>
+      }
 
-            @case ('textarea') {
-              <textarea
-                [id]="'gf-' + field.key"
-                class="field-input field-textarea"
-                [formControlName]="field.key"
-                [rows]="field.rows || 3"
-                [placeholder]="field.placeholder || ''"
-              ></textarea>
-            }
+      @case ('password') {
+      <div class="password-wrap">
+        <input [id]="'gf-' + field.key" [type]="revealedPasswords()[field.key] ? 'text' : 'password'"
+          class="field-input" [formControlName]="field.key" [placeholder]="field.placeholder || ''"
+          autocomplete="new-password" />
+        <button type="button" class="pwd-toggle" (click)="togglePasswordVisibility(field.key)"
+          [attr.aria-label]="revealedPasswords()[field.key] ? 'Hide password' : 'Show password'">
+          <app-icon [name]="revealedPasswords()[field.key] ? 'eye-off' : 'eye'" [size]="16" />
+        </button>
+      </div>
+      }
 
-            @case ('password') {
-              <div class="password-wrap">
-                <input
-                  [id]="'gf-' + field.key"
-                  [type]="revealedPasswords()[field.key] ? 'text' : 'password'"
-                  class="field-input"
-                  [formControlName]="field.key"
-                  [placeholder]="field.placeholder || ''"
-                  autocomplete="new-password"
-                />
-                <button
-                  type="button"
-                  class="pwd-toggle"
-                  (click)="togglePasswordVisibility(field.key)"
-                  [attr.aria-label]="revealedPasswords()[field.key] ? 'Hide password' : 'Show password'"
-                >
-                  <app-icon
-                    [name]="revealedPasswords()[field.key] ? 'eye-off' : 'eye'"
-                    [size]="16"
-                  />
-                </button>
-              </div>
-            }
-
-            @case ('toggle') {
-              <label class="toggle-row" [attr.for]="'gf-' + field.key">
-                <div class="toggle-copy">
-                  <span class="toggle-title">{{ field.label }}</span>
-                  @if (field.hint) {
-                    <span class="toggle-hint">{{ field.hint }}</span>
-                  }
-                </div>
-                <input
-                  [id]="'gf-' + field.key"
-                  type="checkbox"
-                  class="toggle-checkbox"
-                  [formControlName]="field.key"
-                />
-                <span class="toggle-track">
-                  <span class="toggle-thumb"></span>
-                </span>
-              </label>
-            }
-
-            @default {
-              <input
-                [id]="'gf-' + field.key"
-                [type]="field.type"
-                class="field-input"
-                [formControlName]="field.key"
-                [placeholder]="field.placeholder || ''"
-              />
-            }
-          }
-
-          @if (hasError(field.key)) {
-            <div class="field-error">{{ getErrorMessage(field) }}</div>
-          } @else if (field.hint && field.type !== 'toggle') {
-            <div class="field-hint">{{ field.hint }}</div>
+      @case ('toggle') {
+      <label class="toggle-row" [attr.for]="'gf-' + field.key">
+        <div class="toggle-copy">
+          <span class="toggle-title">{{ field.label }}</span>
+          @if (field.hint) {
+          <span class="toggle-hint">{{ field.hint }}</span>
           }
         </div>
+        <input [id]="'gf-' + field.key" type="checkbox" class="toggle-checkbox" [formControlName]="field.key" />
+        <span class="toggle-track">
+          <span class="toggle-thumb"></span>
+        </span>
+      </label>
       }
+
+      @default {
+      <input [id]="'gf-' + field.key" [type]="field.type" class="field-input" [formControlName]="field.key"
+        [placeholder]="field.placeholder || ''" />
+      }
+      }
+
+      @if (hasError(field.key)) {
+      <div class="field-error">{{ getErrorMessage(field) }}</div>
+      } @else if (field.hint && field.type !== 'toggle') {
+      <div class="field-hint">{{ field.hint }}</div>
+      }
+    </div>
+    }
     }
   </div>
 
   <div class="form-footer">
     @if (showCancel()) {
-      <button
-        type="button"
-        class="btn btn-secondary"
-        (click)="cancelled.emit()"
-        [disabled]="submitting()"
-      >
-        {{ cancelLabel() }}
-      </button>
+    <button type="button" class="btn btn-secondary" (click)="cancelled.emit()" [disabled]="submitting()">
+      {{ cancelLabel() }}
+    </button>
     }
     <button type="submit" class="btn btn-primary" [disabled]="submitting()">
       @if (submitting()) {
-        <span class="spinner"></span>
-        Saving...
+      <span class="spinner"></span>
+      Saving...
       } @else {
-        {{ submitLabel() }}
+      {{ submitLabel() }}
       }
     </button>
   </div>

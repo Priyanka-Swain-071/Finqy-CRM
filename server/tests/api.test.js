@@ -601,3 +601,68 @@ test('10. Role JSON permissions (module -> actions) can be assigned and are enfo
   );
   assert.equal(restored.status, 200);
 });
+
+test('11. Finance reporting candidates, duplicate mobile/email rejection, role edit preserves flags, and dashboard 30d charts', async () => {
+  const admin = await login('admin@company.com');
+  const roles = (await api('GET', '/api/roles', null, admin.token)).data.items;
+  const hubs = (await api('GET', '/api/locations/hubs', null, admin.token)).data.items;
+  const financeRole = roles.find((r) => r.name === 'Finance');
+  const hrRole = roles.find((r) => r.name === 'HR');
+
+  // Reporting candidates for Finance must include Finance users
+  const candidates = await api('GET', `/api/users/reporting-candidates/${financeRole.id}`, null, admin.token);
+  assert.equal(candidates.status, 200);
+  const financeMgr = candidates.data.items.find((u) => u.email === 'finance.south@company.com');
+  assert.ok(financeMgr, 'Finance user should appear as reporting candidate for Finance role');
+
+  // Create another Finance user reporting to financeMgr
+  const createdFin = await api(
+    'POST',
+    '/api/users',
+    {
+      name: 'Priya Finance',
+      email: 'finance.west@company.com',
+      phone: '9877777701',
+      password: 'Password@123',
+      roleId: financeRole.id,
+      reportingToId: financeMgr.id,
+      locationId: hubs[0].id,
+    },
+    admin.token
+  );
+  assert.equal(createdFin.status, 201);
+
+  // Duplicate mobile number (even with spaces) must throw 409 error
+  const dupMobile = await api(
+    'POST',
+    '/api/users',
+    {
+      name: 'Dup Mobile',
+      email: 'unique.fin@company.com',
+      phone: '98777 77701',
+      password: 'Password@123',
+      roleId: financeRole.id,
+      reportingToId: financeMgr.id,
+      locationId: hubs[0].id,
+    },
+    admin.token
+  );
+  assert.equal(dupMobile.status, 409);
+
+  // Updating HR role without isAdmin/isHr toggles must preserve is_hr = true
+  const hrEdit = await api(
+    'PUT',
+    `/api/roles/${hrRole.id}`,
+    { name: 'HR', team: 'System', reportsToRoleId: null },
+    admin.token
+  );
+  assert.equal(hrEdit.status, 200);
+  assert.equal(hrEdit.data.role.isHr, true);
+
+  // Dashboard summary includes 30-day chart points and team breakdown
+  const dash = await api('GET', '/api/dashboard/summary', null, admin.token);
+  assert.equal(dash.status, 200);
+  assert.equal(dash.data.charts.last30Days.length, 30);
+  assert.ok(dash.data.charts.last30DaysSummary.newUsers30d >= 1);
+  assert.ok(dash.data.charts.usersByTeam.length >= 3);
+});
