@@ -3,7 +3,13 @@ const jwt = require('jsonwebtoken');
 const { queryOne } = require('../db');
 const { parsePermissions, hasPermission } = require('../services/permissions');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'admin-panel-angular19-dev-secret-2026';
+const JWT_SECRET =
+  process.env.JWT_SECRET ||
+  (process.env.NODE_ENV === 'production'
+    ? (() => {
+        throw new Error('JWT_SECRET environment variable must be set in production.');
+      })()
+    : 'admin-panel-angular19-dev-secret-2026');
 const JWT_EXPIRES_IN = '12h';
 
 function hashPassword(plainPassword) {

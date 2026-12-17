@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   Component,
   ContentChildren,
   QueryList,
@@ -27,6 +28,7 @@ import { IconComponent } from '../icon/icon.component';
   imports: [CommonModule, FormsModule, IconComponent],
   templateUrl: './data-table.component.html',
   styleUrl: './data-table.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DataTableComponent {
   readonly columns = input.required<TableColumn[]>();

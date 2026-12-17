@@ -98,23 +98,15 @@ router.get(
         error: 'Forbidden: Lead visibility hierarchy explorer is available only to Admin.',
       });
     }
-    const canExploreVisibility =
-      req.user.isAdmin || (req.user.team === 'Sales' && !req.user.reportsToRoleId);
-    if (!canExploreVisibility) {
-      if (!req.user.isAdmin) {
-        return res.status(403).json({
-          error: 'Forbidden: Lead visibility hierarchy explorer is available only to Admin and top-level Sales head.',
-          error: 'Forbidden: Lead visibility hierarchy explorer is available only to Admin.',
-        });
-      }
-      const salesUserId = Number(req.params.salesUserId);
-      const cityId = req.query.cityId ? Number(req.query.cityId) : null;
-      const result = await lookupOperationUsersForSalesUser(salesUserId, cityId);
-      if (!result.salesUser) {
-        return res.status(404).json({ error: 'Sales user not found.' });
-      }
-      res.json(result);
-    })
+
+    const salesUserId = Number(req.params.salesUserId);
+    const cityId = req.query.cityId ? Number(req.query.cityId) : null;
+    const result = await lookupOperationUsersForSalesUser(salesUserId, cityId);
+    if (!result.salesUser) {
+      return res.status(404).json({ error: 'Sales user not found.' });
+    }
+    res.json(result);
+  })
 );
 
 router.post(

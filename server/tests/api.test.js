@@ -859,3 +859,45 @@ test('13. Lead mobile number rejects characters and vehicle number must be uniqu
   );
   assert.equal(dupVehicle.status, 409);
 });
+
+test('14. Switch Persona scoping & Lead Visibility Operation role ordering', async () => {
+  const unauth = await api('GET', '/api/auth/demo-accounts');
+  assert.equal(unauth.status, 401);
+
+  const admin = await login('admin@company.com');
+  const hr = await login('hr@company.com');
+  const bh = await login('bh@company.com');
+  const rh1 = await login('rh1@company.com');
+
+  const adminPersonas = await api('GET', '/api/auth/demo-accounts', null, admin.token);
+  const hrPersonas = await api('GET', '/api/auth/demo-accounts', null, hr.token);
+  const bhPersonas = await api('GET', '/api/auth/demo-accounts', null, bh.token);
+  assert.equal(adminPersonas.status, 200);
+  assert.equal(hrPersonas.status, 200);
+  assert.equal(bhPersonas.status, 200);
+  assert.ok(adminPersonas.data.accounts.length >= 15);
+  assert.equal(hrPersonas.data.accounts.length, adminPersonas.data.accounts.length);
+  assert.equal(bhPersonas.data.accounts.length, adminPersonas.data.accounts.length);
+
+  const rhPersonas = await api('GET', '/api/auth/demo-accounts', null, rh1.token);
+  assert.equal(rhPersonas.status, 200);
+  const rhEmails = rhPersonas.data.accounts.map((a) => a.email);
+  assert.ok(rhEmails.includes('rh1@company.com'));
+  assert.ok(rhEmails.includes('am1@company.com'));
+  assert.ok(rhEmails.includes('tm1@company.com'));
+  assert.ok(!rhEmails.includes('admin@company.com'));
+  assert.ok(!rhEmails.includes('hr@company.com'));
+  assert.ok(!rhEmails.includes('bh@company.com'));
+  assert.ok(!rhEmails.includes('zh@company.com'));
+
+  // Verify Lead Visibility operation list order: RTO -> PDD -> Deputy Checker -> Checker -> Finance
+  const tm1 = adminPersonas.data.accounts.find((a) => a.email === 'tm1@company.com');
+  const lookup = await api('GET', `/api/leads/visibility-lookup/${tm1.id}`, null, admin.token);
+  assert.equal(lookup.status, 200);
+  const allOps = [...lookup.data.visibleOperationUsers, ...lookup.data.hiddenOperationUsers];
+  const idxOf = (roleName) => allOps.findIndex((u) => u.role_name === roleName);
+  assert.ok(idxOf('RTO') < idxOf('PDD'));
+  assert.ok(idxOf('PDD') < idxOf('Deputy Checker'));
+  assert.ok(idxOf('Deputy Checker') < idxOf('Checker'));
+  assert.ok(idxOf('Checker') < idxOf('Finance'));
+});

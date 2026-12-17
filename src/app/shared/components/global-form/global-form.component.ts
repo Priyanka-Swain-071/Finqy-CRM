@@ -1,6 +1,8 @@
 import {
+  ChangeDetectionStrategy,
   Component,
   OnChanges,
+  OnDestroy,
   SimpleChanges,
   inject,
   input,
@@ -27,8 +29,9 @@ import { IconComponent } from '../icon/icon.component';
   imports: [ReactiveFormsModule, IconComponent],
   templateUrl: './global-form.component.html',
   styleUrl: './global-form.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class GlobalFormComponent implements OnChanges {
+export class GlobalFormComponent implements OnChanges, OnDestroy {
   private readonly fb = inject(FormBuilder);
   private readonly toast = inject(ToastService);
 
@@ -49,6 +52,11 @@ export class GlobalFormComponent implements OnChanges {
   readonly multiSearch = signal<Record<string, string>>({});
   private subs: Subscription[] = [];
   private builtKeys = '';
+
+  ngOnDestroy(): void {
+    this.subs.forEach((s) => s.unsubscribe());
+    this.subs = [];
+  }
 
   ngOnChanges(changes: SimpleChanges): void {
     const structureKeys = this.fields()

@@ -22,8 +22,16 @@ async function createApp() {
   await seedDatabase();
 
   const app = express();
-  app.use(cors());
-  app.use(express.json());
+  const allowedOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:4200')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  app.use(
+    cors({
+      origin: allowedOrigins.length === 1 ? allowedOrigins[0] : allowedOrigins,
+    })
+  );
+  app.use(express.json({ limit: '1mb' }));
 
   app.get('/api', (req, res) => {
     res.json({
@@ -227,7 +235,9 @@ async function createApp() {
   app.use((err, req, res, next) => {
     void next;
     console.error('Unhandled API Error:', err);
-    res.status(500).json({ error: err.message || 'Internal server error' });
+    const message =
+      process.env.NODE_ENV === 'production' ? 'Internal server error' : err.message || 'Internal server error';
+    res.status(500).json({ error: message });
   });
 
   return app;

@@ -40,11 +40,24 @@ function getPool(dbName = dbConfig.database) {
       waitForConnections: true,
       connectionLimit: 10,
       queueLimit: 0,
-      multipleStatements: true,
+      multipleStatements: false,
       dateStrings: true,
     });
   }
   return pool;
+}
+
+async function createMigrationConnection(dbName = dbConfig.database) {
+  return mysql.createConnection({
+    host: dbConfig.host,
+    port: dbConfig.port,
+    user: dbConfig.user,
+    password: dbConfig.password,
+    database: dbName,
+    allowPublicKeyRetrieval: true,
+    multipleStatements: true,
+    dateStrings: true,
+  });
 }
 
 async function query(sql, params = [], conn = null) {
@@ -90,6 +103,7 @@ module.exports = {
   dbConfig,
   ensureDatabaseExists,
   getPool,
+  createMigrationConnection,
   query,
   queryOne,
   execute,

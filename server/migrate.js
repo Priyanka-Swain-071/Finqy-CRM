@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { ensureDatabaseExists, query, queryOne, execute, withTransaction, closePool } = require('./db');
+const { ensureDatabaseExists, createMigrationConnection, query, queryOne, execute, closePool } = require('./db');
 
 async function runMigrations() {
   await ensureDatabaseExists();
@@ -20,16 +20,28 @@ async function runMigrations() {
     .sort();
 
   const applied = [];
-  for (const file of files) {
-    const exists = await queryOne('SELECT 1 AS ok FROM migrations WHERE filename = ?', [file]);
-    if (exists) continue;
+  if (files.length > 0) {
+    const conn = await createMigrationConnection();
+    try {
+      for (const file of files) {
+        const exists = await queryOne('SELECT 1 AS ok FROM migrations WHERE filename = ?', [file], conn);
+        if (exists) continue;
 
-    const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
-    await withTransaction(async (conn) => {
-      await query(sql, [], conn);
-      await execute('INSERT INTO migrations (filename) VALUES (?)', [file], conn);
-    });
-    applied.push(file);
+        const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
+        await conn.beginTransaction();
+        try {
+          await query(sql, [], conn);
+          await execute('INSERT INTO migrations (filename) VALUES (?)', [file], conn);
+          await conn.commit();
+        } catch (err) {
+          await conn.rollback();
+          throw err;
+        }
+        applied.push(file);
+      }
+    } finally {
+      await conn.end();
+    }
   }
   return applied;
 }

@@ -1,4 +1,4 @@
-import { Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
 export type BadgeTone = 'success' | 'danger' | 'warning' | 'info' | 'primary' | 'neutral';
 
@@ -7,6 +7,7 @@ export type BadgeTone = 'success' | 'danger' | 'warning' | 'info' | 'primary' | 
   standalone: true,
   templateUrl: './status-badge.component.html',
   styleUrl: './status-badge.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class StatusBadgeComponent {
   readonly label = input.required<string>();
