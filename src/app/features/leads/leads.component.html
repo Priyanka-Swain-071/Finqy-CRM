@@ -2,10 +2,18 @@
   <div>
     <h1 class="page-title">
       <app-icon name="target" [size]="24" />
-      Lead Punch &amp; Visibility Explorer
+      @if (auth.canViewLeadVisibilityExplorer()) {
+        Lead Visibility Explorer
+      } @else {
+        All Leads
+      }
     </h1>
     <p class="page-subtitle">
-      B2B Lead Punch flow: <strong>Sales (TM → AM → RH)</strong> and <strong>City → Location → Operations (RTO → Checker)</strong>.
+      @if (auth.canViewLeadVisibilityExplorer()) {
+        B2B Lead Punch flow: <strong>Sales (TM → AM → RH)</strong> and <strong>City → Location → Operations (RTO → Checker)</strong>.
+      } @else {
+        All leads available for your role, reporting downline, and mapped territory.
+      }
     </p>
   </div>
   @if (canPunchLead()) {
@@ -16,8 +24,9 @@
   }
 </div>
 
-<!-- Reusable Lookup Explorer -->
-<div class="card lookup-card">
+@if (auth.canViewLeadVisibilityExplorer()) {
+  <!-- Reusable Lookup Explorer -->
+  <div class="card lookup-card">
   <div class="card-header">
     <div>
       <h3>Reusable Visibility Lookup Simulator</h3>
@@ -126,7 +135,8 @@
       </div>
     </div>
   }
-</div>
+  </div>
+}
 
 <!-- Leads Visible to Current Logged-in User -->
 <app-data-table
@@ -143,7 +153,13 @@
   <ng-template appTableCell="customer_name" let-row="row">
     <div>
       <strong>{{ row.customer_name }}</strong>
-      <div class="sub-line">{{ row.customer_phone }} · {{ row.product_name }}</div>
+      <div class="sub-line">
+        {{ row.customer_phone }}
+        @if (row.vehicle_number) {
+          · <code>{{ row.vehicle_number }}</code>
+        }
+        · {{ row.product_name }}
+      </div>
     </div>
   </ng-template>
   <ng-template appTableCell="amount" let-row="row">

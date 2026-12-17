@@ -10,6 +10,9 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { debounceTime, distinctUntilChanged, filter, skip } from 'rxjs/operators';
+import { debouncedSignal } from '../../../core/utils/reactive.utils';
 import {
   TableCellDirective,
   TableColumn,
@@ -50,13 +53,26 @@ export class DataTableComponent {
   @ContentChildren(TableCellDirective) cellDirectives!: QueryList<TableCellDirective>;
 
   readonly searchQuery = signal<string>('');
+  readonly debouncedSearchQuery = debouncedSignal(this.searchQuery, 220);
   readonly filterValues = signal<Record<string, string>>({});
   readonly localPage = signal<number>(1);
   readonly localPageSize = signal<number>(10);
   readonly sortKey = signal<string>('');
   readonly sortDir = signal<'asc' | 'desc'>('asc');
 
-  private searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+  constructor() {
+    toObservable(this.searchQuery)
+      .pipe(
+        skip(1),
+        debounceTime(280),
+        distinctUntilChanged(),
+        filter(() => this.serverSide()),
+        takeUntilDestroyed()
+      )
+      .subscribe(() => {
+        this.emitState(1);
+      });
+  }
 
   readonly currentPage = computed(() => (this.serverSide() ? this.page() : this.localPage()));
   readonly currentPageSize = computed(() =>
@@ -67,7 +83,7 @@ export class DataTableComponent {
     const raw = this.rows() || [];
     if (this.serverSide()) return raw;
 
-    const q = this.searchQuery().trim().toLowerCase();
+    const q = this.debouncedSearchQuery().trim().toLowerCase();
     const fVals = this.filterValues();
 
     let result = raw.filter((row) => {
@@ -154,12 +170,7 @@ export class DataTableComponent {
     this.searchQuery.set(val);
     if (!this.serverSide()) {
       this.localPage.set(1);
-      return;
     }
-    if (this.searchDebounceTimer) clearTimeout(this.searchDebounceTimer);
-    this.searchDebounceTimer = setTimeout(() => {
-      this.emitState(1);
-    }, 260);
   }
 
   onFilterChange(key: string, val: string): void {

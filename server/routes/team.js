@@ -13,6 +13,7 @@ async function loadScopedUsers(viewer) {
             r.name AS role_name, r.team AS role_team, r.level AS role_level,
             m.name AS reporting_to_name,
             c.name AS city_name,
+            l.name AS location_name,
             COALESCE(l.name, cl.name) AS resolved_location_name,
             COALESCE(u.location_id, c.location_id) AS resolved_location_id
      FROM users u
@@ -26,10 +27,12 @@ async function loadScopedUsers(viewer) {
 
   let allowedSet = null;
   if (!viewer.isAdmin) {
-    allowedSet = await getDownlineUserIds(viewer.id, true);
+    allowedSet = await getDownlineUserIds(viewer.id, false);
   }
 
-  const scopedRows = allowedSet ? allRows.filter((r) => allowedSet.has(r.id)) : allRows;
+  const scopedRows = allowedSet
+    ? allRows.filter((r) => allowedSet.has(r.id) && r.role_level < viewer.roleLevel)
+    : allRows;
 
   return {
     allowedSet,
@@ -86,7 +89,16 @@ function buildTree(users, rootUserId, isAdmin) {
   return roots;
 }
 
-router.use(requireAuth, requirePermission('Team', 'View'));
+function requireTeamHierarchyAccess(req, res, next) {
+  if (!req.user?.isAdmin && Number(req.user?.roleLevel || 0) <= 1) {
+    return res.status(403).json({
+      error: 'No team downline available for your role level.',
+    });
+  }
+  next();
+}
+
+router.use(requireAuth, requirePermission('Team', 'View'), requireTeamHierarchyAccess);
 
 router.get(
   '/my-team',
@@ -106,8 +118,11 @@ router.get(
           error: 'Forbidden: Selected manager is outside your reporting downline.',
         });
       }
-      const subDownline = await getDownlineUserIds(targetMgrId, true);
-      workingUsers = fullScopeUsers.filter((u) => subDownline.has(u.id));
+      const targetMgr = fullScopeUsers.find((u) => u.id === targetMgrId);
+      const subDownline = await getDownlineUserIds(targetMgrId, false);
+      workingUsers = fullScopeUsers.filter(
+        (u) => subDownline.has(u.id) && (!targetMgr || u.roleLevel < targetMgr.roleLevel)
+      );
       selectedRootId = targetMgrId;
     }
 
@@ -184,7 +199,7 @@ router.get(
     const targetId = Number(req.params.id);
 
     if (!req.user.isAdmin) {
-      const downlineIds = await getDownlineUserIds(req.user.id, true);
+      const downlineIds = await getDownlineUserIds(req.user.id, false);
       if (!downlineIds.has(targetId)) {
         return res.status(403).json({
           error: 'Access denied: This user is outside your reporting downline.',

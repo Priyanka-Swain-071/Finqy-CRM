@@ -165,6 +165,7 @@ export interface LeadRecord {
   lead_code: string;
   customer_name: string;
   customer_phone: string;
+  vehicle_number: string | null;
   product_name: string;
   amount: number;
   stage: string;

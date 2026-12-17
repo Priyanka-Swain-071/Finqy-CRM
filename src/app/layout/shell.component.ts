@@ -1,9 +1,12 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { AsyncPipe } from '@angular/common';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { BehaviorSubject, of } from 'rxjs';
+import { catchError, map, shareReplay, switchMap, tap } from 'rxjs/operators';
 import { AuthService } from '../core/services/auth.service';
 import { ApiService } from '../core/services/api.service';
 import { ToastService } from '../core/services/toast.service';
+import { debouncedSignal } from '../core/utils/reactive.utils';
 import { DemoAccount, NotificationItem } from '../core/models/types';
 import { IconComponent, IconName } from '../shared/components/icon/icon.component';
 import { StatusBadgeComponent } from '../shared/components/status-badge/status-badge.component';
@@ -19,7 +22,7 @@ interface NavItem {
 @Component({
   selector: 'app-shell',
   standalone: true,
-  imports: [CommonModule, RouterOutlet, RouterLink, RouterLinkActive, IconComponent, StatusBadgeComponent],
+  imports: [AsyncPipe, RouterOutlet, RouterLink, RouterLinkActive, IconComponent, StatusBadgeComponent],
   templateUrl: './shell.component.html',
   styleUrl: './shell.component.scss',
 })
@@ -31,19 +34,45 @@ export class ShellComponent implements OnInit {
 
   readonly mobileMenuOpen = signal(false);
   readonly personaMenuOpen = signal(false);
+  readonly personaSearch = signal('');
+  readonly debouncedPersonaSearch = debouncedSignal(this.personaSearch, 180);
   readonly notifOpen = signal(false);
   readonly demoAccounts = signal<DemoAccount[]>([]);
-  readonly notifications = signal<NotificationItem[]>([]);
 
-  readonly activeDemoAccounts = computed(() => this.demoAccounts().filter((a) => a.isActive));
+  private readonly notificationsRefresh$ = new BehaviorSubject<void>(undefined);
+  readonly notifications$ = this.notificationsRefresh$.pipe(
+    switchMap(() =>
+      this.api.getNotifications$().pipe(
+        tap((res) => this.auth.unreadNotifications.set(res.unreadCount)),
+        map((res) => res.items),
+        catchError(() => of([] as NotificationItem[]))
+      )
+    ),
+    shareReplay({ bufferSize: 1, refCount: true })
+  );
+
+  readonly activeDemoAccounts = computed(() => {
+    const active = this.demoAccounts().filter((a) => a.isActive);
+    const q = this.debouncedPersonaSearch().trim().toLowerCase();
+    if (!q) return active;
+    return active.filter((a) =>
+      `${a.name} ${a.email} ${a.roleName} ${a.team} ${a.cityName || ''} ${a.locationName || ''}`
+        .toLowerCase()
+        .includes(q)
+    );
+  });
 
   readonly workspaceNav = computed<NavItem[]>(() => {
     const items: NavItem[] = [{ label: 'Dashboard', route: '/dashboard', icon: 'dashboard' }];
-    if (this.auth.hasPermission('Team', 'View')) {
+    if (this.auth.canViewTeam() && this.auth.hasPermission('Team', 'View')) {
       items.push({ label: 'My Team', route: '/my-team', icon: 'network' });
     }
     if (this.auth.hasPermission('Lead', 'View')) {
-      items.push({ label: 'Lead Visibility', route: '/leads', icon: 'target' });
+      items.push({
+        label: this.auth.canViewLeadVisibilityExplorer() ? 'Lead Visibility' : 'All Leads',
+        route: '/leads',
+        icon: 'target',
+      });
     }
     if (this.auth.hasPermission('ActivationRequests', 'View')) {
       items.push({ label: 'Portal Activations', route: '/activation-requests', icon: 'shield-check' });
@@ -86,42 +115,45 @@ export class ShellComponent implements OnInit {
 
   closeDropdowns(): void {
     this.personaMenuOpen.set(false);
+    this.personaSearch.set('');
     this.notifOpen.set(false);
   }
 
   togglePersonaMenu(): void {
     this.notifOpen.set(false);
-    this.personaMenuOpen.update((v) => !v);
+    const next = !this.personaMenuOpen();
+    this.personaMenuOpen.set(next);
+    if (next) {
+      this.personaSearch.set('');
+      this.auth
+        .getDemoAccounts()
+        .then((demo) => this.demoAccounts.set(demo.accounts))
+        .catch(() => {});
+    }
   }
 
-  async toggleNotifications(): Promise<void> {
+  toggleNotifications(): void {
     this.personaMenuOpen.set(false);
     const next = !this.notifOpen();
     this.notifOpen.set(next);
     if (next) {
-      await this.loadNotifications();
+      this.loadNotifications();
     }
   }
 
-  async loadNotifications(): Promise<void> {
-    try {
-      const res = await this.api.getNotifications();
-      this.notifications.set(res.items);
-      this.auth.unreadNotifications.set(res.unreadCount);
-    } catch {
-      // ignore
-    }
+  loadNotifications(): void {
+    this.notificationsRefresh$.next();
   }
 
   async markAllRead(): Promise<void> {
     await this.api.markAllNotificationsRead();
-    await this.loadNotifications();
+    this.loadNotifications();
   }
 
   async openNotification(n: NotificationItem): Promise<void> {
     if (!n.isRead) {
       await this.api.markNotificationRead(n.id);
-      await this.loadNotifications();
+      this.loadNotifications();
     }
     this.notifOpen.set(false);
     if (n.relatedRequestId) {
@@ -134,6 +166,12 @@ export class ShellComponent implements OnInit {
     try {
       const user = await this.auth.login(acc.email, 'Password@123');
       this.toast.info('Switched Session', `Signed in as ${user.name} (${user.roleName})`);
+      try {
+        const demo = await this.auth.getDemoAccounts();
+        this.demoAccounts.set(demo.accounts);
+      } catch {
+        this.demoAccounts.set([]);
+      }
       // Reload current route cleanly
       const url = this.router.url;
       await this.router.navigateByUrl('/dashboard', { skipLocationChange: true });

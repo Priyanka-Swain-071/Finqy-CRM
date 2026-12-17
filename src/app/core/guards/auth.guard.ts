@@ -46,3 +46,15 @@ export const hrGuard: CanActivateFn = () => {
   return router.createUrlTree(['/activation-requests']);
 };
 
+export const teamAccessGuard: CanActivateFn = () => {
+  const auth = inject(AuthService);
+  const toast = inject(ToastService);
+  const router = inject(Router);
+
+  if (!auth.isLoggedIn()) return router.createUrlTree(['/login']);
+  if (auth.canViewTeam()) return true;
+
+  toast.info('No Team Downline', 'Your role level does not have a reporting team.');
+  return router.createUrlTree(['/dashboard']);
+};
+

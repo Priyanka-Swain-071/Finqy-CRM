@@ -102,11 +102,11 @@ async function seedDatabase() {
     await execute(userSql, ['Siddharth Bose (Finance South)', 'finance.south@company.com', '9800000017', defaultHash, financeRoleId, bhId, null, loc2Id, 1], conn);
 
     // 6. Seed Sample Leads (with punched city_id and B2B RTO -> Checker workflow status)
-    const leadSql = `INSERT INTO leads (lead_code, customer_name, customer_phone, product_name, amount, stage, ops_status, owner_user_id, city_id, created_by_user_id, rto_action_by_user_id, rto_action_at, rto_remark) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
-    await execute(leadSql, ['LD-1001', 'Ramesh Gupta', '9911001101', 'Commercial Fleet Loan', 1450000, 'RTO Verified', 'Pending Checker', tm1Id, mumbaiId, tm1Id, rtoWestId, new Date(), 'RTO & RC docs verified; forwarded to Checker'], conn);
-    await execute(leadSql, ['LD-1002', 'Pooja Malhotra', '9911001102', 'Auto Refinance Prime', 680000, 'Docs Submitted', 'Pending RTO', tm1Id, mumbaiId, tm1Id, null, null, null], conn);
-    await execute(leadSql, ['LD-1003', 'Karthik Subramanian', '9911001103', 'Heavy EV Credit Line', 2100000, 'Credit Review', 'Pending RTO', tm3Id, bengaluruId, tm3Id, null, null, null], conn);
-    await execute(leadSql, ['LD-1004', 'Divya Krishnan', '9911001104', 'Two-Wheeler Dealer Fleet', 420000, 'New', 'Pending RTO', tm3Id, bengaluruId, tm3Id, null, null, null], conn);
+    const leadSql = `INSERT INTO leads (lead_code, customer_name, customer_phone, vehicle_number, product_name, amount, stage, ops_status, owner_user_id, city_id, created_by_user_id, rto_action_by_user_id, rto_action_at, rto_remark) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+    await execute(leadSql, ['LD-1001', 'Ramesh Gupta', '9911001101', 'MH01AB1001', 'Commercial Fleet Loan', 1450000, 'RTO Verified', 'Pending Checker', tm1Id, mumbaiId, tm1Id, rtoWestId, new Date(), 'RTO & RC docs verified; forwarded to Checker'], conn);
+    await execute(leadSql, ['LD-1002', 'Pooja Malhotra', '9911001102', 'MH02CD1002', 'Auto Refinance Prime', 680000, 'Docs Submitted', 'Pending RTO', tm1Id, mumbaiId, tm1Id, null, null, null], conn);
+    await execute(leadSql, ['LD-1003', 'Karthik Subramanian', '9911001103', 'KA01EF1003', 'Heavy EV Credit Line', 2100000, 'Credit Review', 'Pending RTO', tm3Id, bengaluruId, tm3Id, null, null, null], conn);
+    await execute(leadSql, ['LD-1004', 'Divya Krishnan', '9911001104', 'KA03GH1004', 'Two-Wheeler Dealer Fleet', 420000, 'New', 'Pending RTO', tm3Id, bengaluruId, tm3Id, null, null, null], conn);
 
     // 7. Seed One Sample Pending Portal Activation Request
     const reqId = (

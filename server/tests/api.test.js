@@ -239,9 +239,13 @@ test('4. Insert RTO Zonal Head between RTO and PDD shifts levels and preserves r
   assert.equal(updatedRoles.find((r) => r.name === 'PDD').level, 3);
 });
 
-test('5. Lead visibility: Location 1 sees TM1 leads, Location 2 does not', async () => {
+test('5. Lead visibility: Location 1 sees TM1 leads, Location 2 does not; explorer restricted to Admin only', async () => {
   const opWest = await login('rto.west@company.com');
   const opSouth = await login('rto.south@company.com');
+  const admin = await login('admin@company.com');
+  const bh = await login('bh@company.com');
+  const hr = await login('hr@company.com');
+  const rh1 = await login('rh1@company.com');
 
   const westLeads = (await api('GET', '/api/leads', null, opWest.token)).data.leads;
   const southLeads = (await api('GET', '/api/leads', null, opSouth.token)).data.leads;
@@ -249,15 +253,31 @@ test('5. Lead visibility: Location 1 sees TM1 leads, Location 2 does not', async
   assert.ok(westLeads.some((l) => l.lead_code === 'LD-1001'));
   assert.ok(!southLeads.some((l) => l.lead_code === 'LD-1001'));
   assert.ok(southLeads.some((l) => l.lead_code === 'LD-1003'));
+
+  const allUsers = (await api('GET', '/api/users?pageSize=100', null, admin.token)).data.items;
+  const tm1 = allUsers.find((u) => u.email === 'tm1@company.com');
+
+  const adminLookup = await api('GET', `/api/leads/visibility-lookup/${tm1.id}`, null, admin.token);
+  assert.equal(adminLookup.status, 200);
+
+  const bhLookup = await api('GET', `/api/leads/visibility-lookup/${tm1.id}`, null, bh.token);
+  assert.equal(bhLookup.status, 403);
+  const hrLookup = await api('GET', `/api/leads/visibility-lookup/${tm1.id}`, null, hr.token);
+  assert.equal(hrLookup.status, 403);
+  const rhLookup = await api('GET', `/api/leads/visibility-lookup/${tm1.id}`, null, rh1.token);
+  assert.equal(rhLookup.status, 403);
 });
 
-test('6. My Team downline scope is enforced on server even via direct user ID', async () => {
+test('6. My Team downline scope: leaf roles blocked, managers see only subordinate roles', async () => {
   const am1 = await login('am1@company.com');
   const usersRes = await api('GET', '/api/team/my-team', null, am1.token);
   assert.equal(usersRes.status, 200);
-  const names = usersRes.data.flatList.map((u) => u.email);
-  assert.ok(names.includes('tm1@company.com'));
-  assert.ok(!names.includes('tm3@company.com'));
+  const amNames = usersRes.data.flatList.map((u) => u.email);
+  assert.ok(amNames.includes('tm1@company.com'));
+  assert.ok(!amNames.includes('am1@company.com'));
+  assert.ok(!amNames.includes('rh1@company.com'));
+  assert.ok(!amNames.includes('zh@company.com'));
+  assert.ok(!amNames.includes('tm3@company.com'));
 
   const admin = await login('admin@company.com');
   const allUsers = (await api('GET', '/api/users?pageSize=100', null, admin.token)).data.items;
@@ -266,16 +286,31 @@ test('6. My Team downline scope is enforced on server even via direct user ID', 
   const forbidden = await api('GET', `/api/team/users/${tm3.id}`, null, am1.token);
   assert.equal(forbidden.status, 403);
 
-  // RH1 can scope My Team to AM1 (downline manager) and get AM1's counts, but not outside RH1's downline
+  // RH1 sees only AM and TM below RH (no RH self, no ZH, no BH)
   const rh1 = await login('rh1@company.com');
+  const rhTeam = await api('GET', '/api/team/my-team', null, rh1.token);
+  assert.equal(rhTeam.status, 200);
+  const rhEmails = rhTeam.data.flatList.map((u) => u.email);
+  assert.ok(rhEmails.includes('am1@company.com'));
+  assert.ok(rhEmails.includes('tm1@company.com'));
+  assert.ok(!rhEmails.includes('rh1@company.com'));
+  assert.ok(!rhEmails.includes('zh@company.com'));
+  assert.ok(!rhEmails.includes('bh@company.com'));
+
+  // RH1 can scope My Team to AM1 (downline manager) and get AM1's subordinate TMs
   const am1User = allUsers.find((u) => u.email === 'am1@company.com');
   const rhForAm1 = await api('GET', `/api/team/my-team?managerId=${am1User.id}`, null, rh1.token);
   assert.equal(rhForAm1.status, 200);
   assert.equal(rhForAm1.data.scopeRootUserId, am1User.id);
-  assert.ok(rhForAm1.data.counts.total >= 3);
+  assert.ok(rhForAm1.data.counts.total >= 2);
+  assert.ok(!rhForAm1.data.flatList.some((u) => u.email === 'am1@company.com'));
   assert.ok(rhForAm1.data.counts.byRole.some((r) => r.roleName === 'TM' && r.total >= 2));
 
-  const tm3ScopeBlocked = await api('GET', `/api/team/my-team?managerId=${am1User.id}`, null, tm3.id ? (await login('tm3@company.com')).token : '');
+  // Lowest-level role (TM) has no team and is blocked from /api/team/my-team
+  const tm3Login = await login('tm3@company.com');
+  const tm3TeamBlocked = await api('GET', '/api/team/my-team', null, tm3Login.token);
+  assert.equal(tm3TeamBlocked.status, 403);
+  const tm3ScopeBlocked = await api('GET', `/api/team/my-team?managerId=${am1User.id}`, null, tm3Login.token);
   assert.equal(tm3ScopeBlocked.status, 403);
 });
 
@@ -429,6 +464,7 @@ test('9. B2B Lead Punch: TM punches Mumbai lead -> AM & RH see it, Location RTO 
     {
       customerName: 'Cars24 Dealer Mumbai',
       customerPhone: '9820011223',
+      vehicleNumber: 'MH01XY5501',
       productName: 'Used Swift VXI B2B Floorplan',
       amount: 550000,
       stage: 'New',
@@ -587,7 +623,7 @@ test('10. Role JSON permissions (module -> actions) can be assigned and are enfo
   const createdLead = await api(
     'POST',
     '/api/leads',
-    { customerName: 'Perm Test', customerPhone: '9800112244', productName: 'Auto Loan', amount: 250000 },
+    { customerName: 'Perm Test', customerPhone: '9800112244', vehicleNumber: 'MH02ZZ4401', productName: 'Auto Loan', amount: 250000 },
     tm1Before.token
   );
   assert.equal(createdLead.status, 201);
@@ -672,14 +708,31 @@ test('11. Reporting strictly follows hierarchy table, single BH enforced, duplic
   );
   assert.equal(createdFin.status, 201);
 
-  // Duplicate mobile number (even with spaces) must throw 409 error
+  // Letters/characters in mobile number must be rejected with 400
+  const alphaMobile = await api(
+    'POST',
+    '/api/users',
+    {
+      name: 'Alpha Mobile',
+      email: 'alpha.fin@company.com',
+      phone: '98777abc01',
+      password: 'Password@123',
+      roleId: financeRole.id,
+      reportingToId: bhMgr.id,
+      locationId: hubs[0].id,
+    },
+    admin.token
+  );
+  assert.equal(alphaMobile.status, 400);
+
+  // Duplicate mobile number must throw 409 error
   const dupMobile = await api(
     'POST',
     '/api/users',
     {
       name: 'Dup Mobile',
       email: 'unique.fin@company.com',
-      phone: '98777 77701',
+      phone: '9877777701',
       password: 'Password@123',
       roleId: financeRole.id,
       reportingToId: bhMgr.id,
@@ -752,4 +805,57 @@ test('12. Role parent change blocks when no parent-role users exist, prevents cy
   );
   assert.equal(blockedReparent.status, 409);
   assert.equal(blockedReparent.data.code, 'NO_PARENT_MANAGERS');
+});
+
+test('13. Lead mobile number rejects characters and vehicle number must be unique', async () => {
+  const tm1 = await login('tm1@company.com');
+
+  // Non-digit characters in lead mobile number must fail with 400
+  const badLeadPhone = await api(
+    'POST',
+    '/api/leads',
+    {
+      customerName: 'Bad Phone Lead',
+      customerPhone: '98200abc11',
+      vehicleNumber: 'MH01UN9001',
+      productName: 'Used Baleno',
+      amount: 450000,
+      ownerUserId: tm1.user.id,
+    },
+    tm1.token
+  );
+  assert.equal(badLeadPhone.status, 400);
+
+  // Create lead with unique vehicle number
+  const created = await api(
+    'POST',
+    '/api/leads',
+    {
+      customerName: 'Valid Lead',
+      customerPhone: '9820099001',
+      vehicleNumber: 'MH-01-UN-9001',
+      productName: 'Used Baleno',
+      amount: 450000,
+      ownerUserId: tm1.user.id,
+    },
+    tm1.token
+  );
+  assert.equal(created.status, 201);
+  assert.equal(created.data.lead.vehicle_number, 'MH01UN9001');
+
+  // Duplicate vehicle number (different casing/hyphens) must be rejected with 409
+  const dupVehicle = await api(
+    'POST',
+    '/api/leads',
+    {
+      customerName: 'Duplicate Vehicle Lead',
+      customerPhone: '9820099002',
+      vehicleNumber: 'mh01un9001',
+      productName: 'Used Baleno',
+      amount: 460000,
+      ownerUserId: tm1.user.id,
+    },
+    tm1.token
+  );
+  assert.equal(dupVehicle.status, 409);
 });

@@ -51,7 +51,7 @@ const USER_SELECT_SQL = `
 async function validateAndNormalizeUserPayload(body, existingUserId = null) {
   const name = String(body.name || '').trim();
   const email = String(body.email || '').trim().toLowerCase();
-  const phone = String(body.phone || '').replace(/\s+/g, '').trim();
+  const phone = String(body.phone || '').trim();
   const password = body.password !== undefined ? String(body.password) : '';
   const roleId = Number(body.roleId);
   const reportingToId = body.reportingToId ? Number(body.reportingToId) : null;
@@ -63,8 +63,8 @@ async function validateAndNormalizeUserPayload(body, existingUserId = null) {
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return { status: 400, error: 'A valid email address is required.' };
   }
-  if (!phone || phone.length < 7) {
-    return { status: 400, error: 'A valid mobile number (at least 7 digits) is required.' };
+  if (!/^\d{10}$/.test(phone)) {
+    return { status: 400, error: 'Mobile number must contain digits only (10 digits).' };
   }
   if (!existingUserId && password.length < 6) {
     return { status: 400, error: 'Password is required and must be at least 6 characters.' };
@@ -84,8 +84,8 @@ async function validateAndNormalizeUserPayload(body, existingUserId = null) {
   }
 
   const dupPhone = existingUserId
-    ? await queryOne("SELECT id FROM users WHERE REPLACE(phone, ' ', '') = ? AND id != ?", [phone, existingUserId])
-    : await queryOne("SELECT id FROM users WHERE REPLACE(phone, ' ', '') = ?", [phone]);
+    ? await queryOne('SELECT id FROM users WHERE phone = ? AND id != ?', [phone, existingUserId])
+    : await queryOne('SELECT id FROM users WHERE phone = ?', [phone]);
   if (dupPhone) {
     return { status: 409, error: `A user with mobile number "${phone}" already exists.` };
   }

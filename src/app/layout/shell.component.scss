@@ -272,6 +272,47 @@
 .persona-panel { width: 320px; }
 .notif-panel { width: 360px; }
 
+.persona-search-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text-muted);
+}
+
+.persona-search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  color: var(--text-main);
+
+  &::placeholder {
+    color: var(--text-muted);
+  }
+}
+
+.persona-clear-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 2px;
+  display: flex;
+  align-items: center;
+  border-radius: 4px;
+
+  &:hover {
+    color: var(--text-main);
+    background: var(--bg-hover);
+  }
+}
+
 .dropdown-head {
   padding: 12px 16px;
   border-bottom: 1px solid var(--border);

@@ -2,9 +2,13 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { EMPTY, of } from 'rxjs';
+import { catchError, distinctUntilChanged, finalize, map, switchMap } from 'rxjs/operators';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { AuthService } from '../../core/services/auth.service';
+import { debouncedSignal } from '../../core/utils/reactive.utils';
 import {
   CityRecord,
   LocationHubRecord,
@@ -48,12 +52,28 @@ export class MyTeamComponent implements OnInit {
   readonly locations = signal<LocationHubRecord[]>([]);
   readonly scopeManagers = signal<TeamMember[]>([]);
 
+  readonly filterableRoles = computed(() => {
+    const u = this.auth.currentUser();
+    if (!u || u.isAdmin) return this.roles();
+    return this.roles().filter((r) => r.level < u.roleLevel);
+  });
+
   readonly managerFilter = signal('');
   readonly search = signal('');
+  readonly debouncedSearch = debouncedSignal(this.search, 300);
   readonly roleFilter = signal('');
   readonly cityFilter = signal('');
   readonly locationFilter = signal('');
   readonly statusFilter = signal('');
+
+  readonly teamQuery = computed(() => ({
+    managerId: this.managerFilter(),
+    search: this.debouncedSearch().trim(),
+    roleId: this.roleFilter(),
+    cityId: this.cityFilter(),
+    locationId: this.locationFilter(),
+    status: this.statusFilter(),
+  }));
 
   readonly selectedMember = signal<{
     user: TeamMember;
@@ -71,6 +91,67 @@ export class MyTeamComponent implements OnInit {
     { key: 'actions', label: 'Action', align: 'right' },
   ];
 
+  constructor() {
+    toObservable(this.teamQuery)
+      .pipe(
+        distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
+        switchMap((query) => {
+          this.loading.set(true);
+          return this.api.getMyTeam$(query).pipe(
+            catchError(() => EMPTY),
+            finalize(() => this.loading.set(false))
+          );
+        }),
+        takeUntilDestroyed()
+      )
+      .subscribe((res) => {
+        this.teamData.set(res);
+        if (
+          this.scopeManagers().length === 0 &&
+          !this.managerFilter() &&
+          !this.debouncedSearch().trim() &&
+          !this.roleFilter() &&
+          !this.cityFilter() &&
+          !this.locationFilter() &&
+          !this.statusFilter()
+        ) {
+          const mgrIds = new Set(res.flatList.map((u) => u.reportingToId).filter(Boolean));
+          this.scopeManagers.set(res.flatList.filter((u) => mgrIds.has(u.id)));
+        }
+      });
+
+    this.route.paramMap
+      .pipe(
+        map((params) => params.get('id')),
+        distinctUntilChanged(),
+        switchMap((idParam) => {
+          if (!idParam) {
+            this.selectedMember.set(null);
+            this.scopeError.set(null);
+            return of(null);
+          }
+          this.scopeError.set(null);
+          return this.api.getTeamUserDetail$(Number(idParam)).pipe(
+            catchError((err: unknown) => {
+              this.selectedMember.set(null);
+              const msg =
+                (err as { error?: { error?: string } })?.error?.error ||
+                'Access denied: User is outside your reporting downline.';
+              this.scopeError.set(msg);
+              this.toast.error('Out of Downline Scope', msg);
+              return of(null);
+            })
+          );
+        }),
+        takeUntilDestroyed()
+      )
+      .subscribe((res) => {
+        if (res) {
+          this.selectedMember.set(res);
+        }
+      });
+  }
+
   async ngOnInit(): Promise<void> {
     const [rRes, cRes, lRes] = await Promise.all([
       this.api.getRoles(),
@@ -80,47 +161,6 @@ export class MyTeamComponent implements OnInit {
     this.roles.set(rRes.items);
     this.cities.set(cRes.items);
     this.locations.set(lRes.items);
-
-    await this.loadTeam();
-
-    this.route.paramMap.subscribe(async (params) => {
-      const idParam = params.get('id');
-      if (idParam) {
-        await this.fetchMemberDetail(Number(idParam));
-      } else {
-        this.selectedMember.set(null);
-        this.scopeError.set(null);
-      }
-    });
-  }
-
-  async loadTeam(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const res = await this.api.getMyTeam({
-        managerId: this.managerFilter(),
-        search: this.search(),
-        roleId: this.roleFilter(),
-        cityId: this.cityFilter(),
-        locationId: this.locationFilter(),
-        status: this.statusFilter(),
-      });
-      this.teamData.set(res);
-      if (
-        this.scopeManagers().length === 0 &&
-        !this.managerFilter() &&
-        !this.search() &&
-        !this.roleFilter() &&
-        !this.cityFilter() &&
-        !this.locationFilter() &&
-        !this.statusFilter()
-      ) {
-        const mgrIds = new Set(res.flatList.map((u) => u.reportingToId).filter(Boolean));
-        this.scopeManagers.set(res.flatList.filter((u) => mgrIds.has(u.id)));
-      }
-    } finally {
-      this.loading.set(false);
-    }
   }
 
   openMember(id: number): void {
@@ -131,21 +171,6 @@ export class MyTeamComponent implements OnInit {
     this.selectedMember.set(null);
     this.scopeError.set(null);
     this.router.navigate(['/my-team']);
-  }
-
-  private async fetchMemberDetail(id: number): Promise<void> {
-    this.scopeError.set(null);
-    try {
-      const res = await this.api.getTeamUserDetail(id);
-      this.selectedMember.set(res);
-    } catch (err: unknown) {
-      this.selectedMember.set(null);
-      const msg =
-        (err as { error?: { error?: string } })?.error?.error ||
-        'Access denied: User is outside your reporting downline.';
-      this.scopeError.set(msg);
-      this.toast.error('Out of Downline Scope', msg);
-    }
   }
 
   isExpanded(id: number): boolean {

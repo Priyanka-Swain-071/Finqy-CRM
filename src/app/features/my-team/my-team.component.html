@@ -8,7 +8,7 @@
       @if (auth.isAdmin()) {
         Admin Scope: Viewing all teams and reporting hierarchies.
       } @else {
-        Manager Scope: Viewing yourself and everyone below you in the reporting chain (server-enforced).
+        Manager Scope: Viewing team members strictly below your role in the reporting chain (server-enforced).
       }
     </p>
   </div>
@@ -94,7 +94,7 @@
   <!-- Filter Bar for Tree + List -->
   <div class="card filter-bar">
     @if (scopeManagers().length > 0) {
-      <select class="f-select" [ngModel]="managerFilter()" (ngModelChange)="managerFilter.set($event); loadTeam()">
+      <select class="f-select" [ngModel]="managerFilter()" (ngModelChange)="managerFilter.set($event)">
         <option value="">All My Scope ({{ auth.currentUser()?.name }})</option>
         @for (m of scopeManagers(); track m.id) {
           <option [value]="m.id">Manager: {{ m.name }} ({{ m.roleName }})</option>
@@ -107,31 +107,31 @@
       class="f-input"
       placeholder="Search name, email or phone..."
       [ngModel]="search()"
-      (ngModelChange)="search.set($event); loadTeam()"
+      (ngModelChange)="search.set($event)"
     />
 
-    <select class="f-select" [ngModel]="roleFilter()" (ngModelChange)="roleFilter.set($event); loadTeam()">
+    <select class="f-select" [ngModel]="roleFilter()" (ngModelChange)="roleFilter.set($event)">
       <option value="">All Roles</option>
-      @for (r of roles(); track r.id) {
+      @for (r of filterableRoles(); track r.id) {
         <option [value]="r.id">{{ r.name }} ({{ r.team }})</option>
       }
     </select>
 
-    <select class="f-select" [ngModel]="cityFilter()" (ngModelChange)="cityFilter.set($event); loadTeam()">
+    <select class="f-select" [ngModel]="cityFilter()" (ngModelChange)="cityFilter.set($event)">
       <option value="">All Cities</option>
       @for (c of cities(); track c.id) {
         <option [value]="c.id">{{ c.name }}</option>
       }
     </select>
 
-    <select class="f-select" [ngModel]="locationFilter()" (ngModelChange)="locationFilter.set($event); loadTeam()">
+    <select class="f-select" [ngModel]="locationFilter()" (ngModelChange)="locationFilter.set($event)">
       <option value="">All Locations</option>
       @for (l of locations(); track l.id) {
         <option [value]="l.id">{{ l.name }}</option>
       }
     </select>
 
-    <select class="f-select" [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event); loadTeam()">
+    <select class="f-select" [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event)">
       <option value="">All Status</option>
       <option value="active">Active</option>
       <option value="inactive">Inactive</option>
@@ -142,7 +142,6 @@
     <div class="card">
       <div class="card-header">
         <h3>Reporting Downline Tree</h3>
-        <span class="sub-text">Click any user to inspect their profile via /my-team/:id</span>
       </div>
       <div class="card-body tree-container">
         @for (node of data.tree; track node.id) {

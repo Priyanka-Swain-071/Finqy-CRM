@@ -11,6 +11,13 @@ const { getDownlineUserIds } = require('../services/hierarchy');
 
 const router = express.Router();
 
+function normalizeVehicleNumber(raw) {
+  return String(raw || '')
+    .replace(/[\s-]+/g, '')
+    .trim()
+    .toUpperCase();
+}
+
 router.use(requireAuth);
 
 router.get(
@@ -86,14 +93,28 @@ router.get(
   '/visibility-lookup/:salesUserId',
   requirePermission('Lead', 'View'),
   asyncHandler(async (req, res) => {
-    const salesUserId = Number(req.params.salesUserId);
-    const cityId = req.query.cityId ? Number(req.query.cityId) : null;
-    const result = await lookupOperationUsersForSalesUser(salesUserId, cityId);
-    if (!result.salesUser) {
-      return res.status(404).json({ error: 'Sales user not found.' });
+    if (!req.user.isAdmin) {
+      return res.status(403).json({
+        error: 'Forbidden: Lead visibility hierarchy explorer is available only to Admin.',
+      });
     }
-    res.json(result);
-  })
+    const canExploreVisibility =
+      req.user.isAdmin || (req.user.team === 'Sales' && !req.user.reportsToRoleId);
+    if (!canExploreVisibility) {
+      if (!req.user.isAdmin) {
+        return res.status(403).json({
+          error: 'Forbidden: Lead visibility hierarchy explorer is available only to Admin and top-level Sales head.',
+          error: 'Forbidden: Lead visibility hierarchy explorer is available only to Admin.',
+        });
+      }
+      const salesUserId = Number(req.params.salesUserId);
+      const cityId = req.query.cityId ? Number(req.query.cityId) : null;
+      const result = await lookupOperationUsersForSalesUser(salesUserId, cityId);
+      if (!result.salesUser) {
+        return res.status(404).json({ error: 'Sales user not found.' });
+      }
+      res.json(result);
+    })
 );
 
 router.post(
@@ -102,14 +123,37 @@ router.post(
   asyncHandler(async (req, res) => {
     const customerName = String(req.body?.customerName || '').trim();
     const customerPhone = String(req.body?.customerPhone || '').trim();
+    const vehicleNumber = normalizeVehicleNumber(req.body?.vehicleNumber);
     const productName = String(req.body?.productName || '').trim();
     const amount = Number(req.body?.amount || 0);
     const stage = String(req.body?.stage || 'New').trim();
     const ownerUserId = Number(req.body?.ownerUserId || req.user.id);
     const rawCityId = req.body?.cityId ? Number(req.body.cityId) : null;
 
-    if (!customerName || !customerPhone || !productName) {
-      return res.status(400).json({ error: 'Customer name, phone, and product are required.' });
+    if (!customerName || !customerPhone || !vehicleNumber || !productName) {
+      return res.status(400).json({
+        error: 'Customer name, mobile number, vehicle number, and product are required.',
+      });
+    }
+    if (!/^\d{10}$/.test(customerPhone)) {
+      return res.status(400).json({
+        error: 'Customer mobile number must contain digits only (10 digits).',
+      });
+    }
+    if (!/^[A-Z0-9]{4,20}$/.test(vehicleNumber)) {
+      return res.status(400).json({
+        error: 'Vehicle number must be 4–20 alphanumeric characters (e.g. MH01AB1234).',
+      });
+    }
+
+    const dupVehicle = await queryOne(
+      'SELECT id, lead_code FROM leads WHERE UPPER(vehicle_number) = ?',
+      [vehicleNumber]
+    );
+    if (dupVehicle) {
+      return res.status(409).json({
+        error: `Vehicle number "${vehicleNumber}" already exists on lead ${dupVehicle.lead_code}.`,
+      });
     }
 
     const owner = await queryOne(
@@ -152,9 +196,9 @@ router.post(
     const code = `LD-${Math.floor(1000 + Math.random() * 9000)}`;
     const ins = await execute(
       `INSERT INTO leads
-       (lead_code, customer_name, customer_phone, product_name, amount, stage, ops_status, owner_user_id, city_id, created_by_user_id)
-       VALUES (?, ?, ?, ?, ?, ?, 'Pending RTO', ?, ?, ?)`,
-      [code, customerName, customerPhone, productName, amount, stage, ownerUserId, cityId, req.user.id]
+       (lead_code, customer_name, customer_phone, vehicle_number, product_name, amount, stage, ops_status, owner_user_id, city_id, created_by_user_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'Pending RTO', ?, ?, ?)`,
+      [code, customerName, customerPhone, vehicleNumber, productName, amount, stage, ownerUserId, cityId, req.user.id]
     );
 
     const created = await getLeadWithContext(ins.insertId);
@@ -192,14 +236,41 @@ router.put(
 
     const customerName = String(req.body?.customerName ?? lead.customer_name).trim();
     const customerPhone = String(req.body?.customerPhone ?? lead.customer_phone).trim();
+    const vehicleNumber =
+      req.body?.vehicleNumber !== undefined
+        ? normalizeVehicleNumber(req.body.vehicleNumber)
+        : normalizeVehicleNumber(lead.vehicle_number);
     const productName = String(req.body?.productName ?? lead.product_name).trim();
     const amount = req.body?.amount !== undefined ? Number(req.body.amount) : Number(lead.amount);
     const stage = String(req.body?.stage ?? lead.stage).trim();
     const nextCityId = req.body?.cityId ? Number(req.body.cityId) : lead.city_id;
 
-    if (!customerName || !customerPhone || !productName) {
-      return res.status(400).json({ error: 'Customer name, phone, and product are required.' });
+    if (!customerName || !customerPhone || !vehicleNumber || !productName) {
+      return res.status(400).json({
+        error: 'Customer name, mobile number, vehicle number, and product are required.',
+      });
     }
+    if (!/^\d{10}$/.test(customerPhone)) {
+      return res.status(400).json({
+        error: 'Customer mobile number must contain digits only (10 digits).',
+      });
+    }
+    if (!/^[A-Z0-9]{4,20}$/.test(vehicleNumber)) {
+      return res.status(400).json({
+        error: 'Vehicle number must be 4–20 alphanumeric characters (e.g. MH01AB1234).',
+      });
+    }
+
+    const dupVehicle = await queryOne(
+      'SELECT id, lead_code FROM leads WHERE UPPER(vehicle_number) = ? AND id != ?',
+      [vehicleNumber, leadId]
+    );
+    if (dupVehicle) {
+      return res.status(409).json({
+        error: `Vehicle number "${vehicleNumber}" already exists on lead ${dupVehicle.lead_code}.`,
+      });
+    }
+
     if (nextCityId) {
       const city = await queryOne('SELECT id, is_active FROM cities WHERE id = ?', [nextCityId]);
       if (!city) return res.status(400).json({ error: 'Selected lead city does not exist.' });
@@ -208,9 +279,9 @@ router.put(
 
     await execute(
       `UPDATE leads
-       SET customer_name = ?, customer_phone = ?, product_name = ?, amount = ?, stage = ?, city_id = ?
+       SET customer_name = ?, customer_phone = ?, vehicle_number = ?, product_name = ?, amount = ?, stage = ?, city_id = ?
        WHERE id = ?`,
-      [customerName, customerPhone, productName, amount, stage, nextCityId, leadId]
+      [customerName, customerPhone, vehicleNumber, productName, amount, stage, nextCityId, leadId]
     );
 
     const updated = await getLeadWithContext(leadId);

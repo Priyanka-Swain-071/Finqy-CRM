@@ -113,7 +113,17 @@ async function lookupOperationUsersForSalesUser(salesUserId, cityIdOverride = nu
      JOIN roles r ON r.id = u.role_id
      LEFT JOIN locations l ON l.id = u.location_id
      WHERE r.team = 'Operation'
-     ORDER BY r.level ASC, u.name ASC`
+     ORDER BY
+       CASE LOWER(TRIM(r.name))
+         WHEN 'rto' THEN 1
+         WHEN 'pdd' THEN 2
+         WHEN 'deputy checker' THEN 3
+         WHEN 'checker' THEN 4
+         WHEN 'finance' THEN 5
+         ELSE 6
+       END ASC,
+       r.level ASC,
+       u.name ASC`
   );
 
   const visibleOperationUsers = [];
@@ -152,7 +162,7 @@ async function lookupOperationUsersForSalesUser(salesUserId, cityIdOverride = nu
 }
 
 const LEAD_SELECT_SQL = `
-  SELECT ld.id, ld.lead_code, ld.customer_name, ld.customer_phone, ld.product_name,
+  SELECT ld.id, ld.lead_code, ld.customer_name, ld.customer_phone, ld.vehicle_number, ld.product_name,
          ld.amount, ld.stage, ld.ops_status, ld.owner_user_id,
          COALESCE(ld.city_id, u.city_id) AS city_id,
          ld.created_by_user_id, ld.created_at,

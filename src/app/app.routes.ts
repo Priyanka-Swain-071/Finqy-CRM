@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, permissionGuard } from './core/guards/auth.guard';
+import { authGuard, permissionGuard, teamAccessGuard } from './core/guards/auth.guard';
 import { ShellComponent } from './layout/shell.component';
 import { LoginComponent } from './features/login/login.component';
 import { DashboardComponent } from './features/dashboard/dashboard.component';
@@ -23,8 +23,8 @@ export const routes: Routes = [
       { path: 'users', component: UsersComponent, canActivate: [permissionGuard('Users', 'View')] },
       { path: 'locations', component: LocationsComponent, canActivate: [permissionGuard('Locations', 'View')] },
       { path: 'roles', component: RolesComponent, canActivate: [permissionGuard('Roles', 'View')] },
-      { path: 'my-team', component: MyTeamComponent, canActivate: [permissionGuard('Team', 'View')] },
-      { path: 'my-team/:id', component: MyTeamComponent, canActivate: [permissionGuard('Team', 'View')] },
+      { path: 'my-team', component: MyTeamComponent, canActivate: [teamAccessGuard, permissionGuard('Team', 'View')] },
+      { path: 'my-team/:id', component: MyTeamComponent, canActivate: [teamAccessGuard, permissionGuard('Team', 'View')] },
       { path: 'leads', component: LeadsComponent, canActivate: [permissionGuard('Lead', 'View')] },
       {
         path: 'activation-requests',

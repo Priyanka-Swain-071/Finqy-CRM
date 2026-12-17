@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/services/api.service';
@@ -68,6 +68,7 @@ export class RolesComponent implements OnInit {
   readonly selectedTeam = signal<string>('Operation');
   readonly formInitial = signal<Record<string, unknown>>({});
   readonly permModalRole = signal<RoleRecord | null>(null);
+  readonly roleForm = viewChild<GlobalFormComponent>('roleForm');
 
   readonly reassignConflict = signal<ReassignConflict | null>(null);
   readonly reassignMap = signal<Record<number, number>>({});
@@ -136,13 +137,8 @@ export class RolesComponent implements OnInit {
     const parentCandidates = this.roles().filter((r) => r.id !== editingId && !descendants.has(r.id));
     const activeTeam = this.selectedTeam();
     const childCandidates = this.roles()
-      .filter((r) => r.id !== editingId && !ancestors.has(r.id))
-      .sort((a, b) => {
-        const aMatch = a.team === activeTeam ? 0 : 1;
-        const bMatch = b.team === activeTeam ? 0 : 1;
-        if (aMatch !== bMatch) return aMatch - bMatch;
-        return a.level - b.level;
-      });
+      .filter((r) => r.id !== editingId && !ancestors.has(r.id) && r.team === activeTeam)
+      .sort((a, b) => a.level - b.level);
 
     return [
       {
@@ -185,7 +181,12 @@ export class RolesComponent implements OnInit {
           hint: `Reports to: ${r.reportsToRoleName || 'None'} · Level ${r.level}`,
           value: r.id,
         })),
-        hint: 'Example: Set Reports To = PDD and select RTO here to insert RTO Zonal Head between RTO and PDD.',
+        hint:
+          activeTeam === 'Sales'
+            ? 'Showing Sales department roles only. Example: Set Reports To = RH and select AM here to insert a role between AM and RH.'
+            : activeTeam === 'Operation'
+              ? 'Showing Operation department roles only. Example: Set Reports To = PDD and select RTO here to insert RTO Zonal Head between RTO and PDD.'
+              : 'Showing System department roles only.',
       },
       {
         key: 'permissions',
@@ -232,7 +233,7 @@ export class RolesComponent implements OnInit {
     this.editingRole.set(role);
     this.selectedTeam.set(role.team);
     const directChildIds = this.roles()
-      .filter((r) => r.reportsToRoleId === role.id)
+      .filter((r) => r.reportsToRoleId === role.id && r.team === role.team)
       .map((r) => r.id);
     this.formInitial.set({
       name: role.name,
@@ -246,7 +247,11 @@ export class RolesComponent implements OnInit {
 
   onRoleFormFieldChange(ev: FormFieldChangeEvent): void {
     if (ev.key === 'team' && ev.value) {
-      this.selectedTeam.set(String(ev.value));
+      const nextTeam = String(ev.value);
+      if (nextTeam !== this.selectedTeam()) {
+        this.selectedTeam.set(nextTeam);
+        this.roleForm()?.setFieldValue('reparentChildRoleIds', []);
+      }
     }
   }
 

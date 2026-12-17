@@ -21,6 +21,11 @@ export class AuthService {
   readonly isLoggedIn = computed(() => Boolean(this._token() && this._user()));
   readonly isAdmin = computed(() => Boolean(this._user()?.isAdmin));
   readonly isHr = computed(() => Boolean(this._user()?.isHr));
+  readonly canViewTeam = computed(() => {
+    const u = this._user();
+    return Boolean(u && (u.isAdmin || u.roleLevel > 1));
+  });
+  readonly canViewLeadVisibilityExplorer = computed(() => Boolean(this._user()?.isAdmin));
 
   hasPermission(moduleName: string, action: PermissionAction): boolean {
     const user = this._user();

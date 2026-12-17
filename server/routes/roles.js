@@ -193,6 +193,20 @@ router.post(
 
       for (const childRoleId of reparentChildRoleIds) {
         if (childRoleId === newRoleId || childRoleId === reportsToRoleId) continue;
+        const childRoleMeta = await queryOne(
+          'SELECT id, name, team FROM roles WHERE id = ?',
+          [childRoleId],
+          conn
+        );
+        if (!childRoleMeta) continue;
+        if (childRoleMeta.team !== team) {
+          const teamErr = new Error(
+            `Cannot move "${childRoleMeta.name}" (${childRoleMeta.team}) under a ${team} role. Select roles from the same department.`
+          );
+          teamErr.statusCode = 400;
+          teamErr.payload = { error: teamErr.message };
+          throw teamErr;
+        }
         if (await wouldCreateRoleCycle(childRoleId, newRoleId, conn)) {
           const cycleErr = new Error(
             'Circular reporting hierarchy detected. Cannot move an ancestor role under its own subordinate.'
@@ -364,6 +378,20 @@ router.put(
 
       for (const childRoleId of reparentChildRoleIds) {
         if (childRoleId === roleId || childRoleId === reportsToRoleId) continue;
+        const childRoleMeta = await queryOne(
+          'SELECT id, name, team, reports_to_role_id FROM roles WHERE id = ?',
+          [childRoleId],
+          conn
+        );
+        if (!childRoleMeta) continue;
+        if (childRoleMeta.team !== team && childRoleMeta.reports_to_role_id !== roleId) {
+          const teamErr = new Error(
+            `Cannot move "${childRoleMeta.name}" (${childRoleMeta.team}) under a ${team} role. Select roles from the same department.`
+          );
+          teamErr.statusCode = 400;
+          teamErr.payload = { error: teamErr.message };
+          throw teamErr;
+        }
         if (await wouldCreateRoleCycle(childRoleId, roleId, conn)) {
           const cycleErr = new Error(
             'Circular reporting hierarchy detected. Cannot move an ancestor role under its own subordinate.'

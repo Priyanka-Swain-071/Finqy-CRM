@@ -136,7 +136,7 @@
 <app-modal [open]="formOpen()" [title]="editingRole() ? 'Edit Role: ' + editingRole()!.name : 'Create / Insert Role'"
   subtitle="To insert a role between two existing roles (e.g. RTO Zonal Head between RTO and PDD), pick the upper role in Reports To and check the lower role(s) to move under it."
   size="lg" (closed)="formOpen.set(false)">
-  <app-global-form [fields]="formFields()" [initialValue]="formInitial()" [submitting]="saving()"
+  <app-global-form #roleForm [fields]="formFields()" [initialValue]="formInitial()" [submitting]="saving()"
     [submitLabel]="editingRole() ? 'Update Role' : 'Create Role'" (fieldChange)="onRoleFormFieldChange($event)"
     (submitted)="saveRole($event)" (cancelled)="formOpen.set(false)" />
 </app-modal>

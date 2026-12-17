@@ -1,6 +1,9 @@
 import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { EMPTY, Subject } from 'rxjs';
+import { catchError, debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ModalService } from '../../core/services/modal.service';
@@ -58,6 +61,25 @@ export class LeadsComponent implements OnInit {
   readonly selectedLookupCityId = signal<number | null>(null);
   readonly lookup = signal<LeadVisibilityLookup | null>(null);
 
+  private readonly lookupTrigger$ = new Subject<{ salesUserId: number; cityId: number | null }>();
+
+  constructor() {
+    this.lookupTrigger$
+      .pipe(
+        debounceTime(150),
+        distinctUntilChanged(
+          (a, b) => a.salesUserId === b.salesUserId && a.cityId === b.cityId
+        ),
+        switchMap(({ salesUserId, cityId }) =>
+          this.api.lookupLeadVisibility$(salesUserId, cityId).pipe(catchError(() => EMPTY))
+        ),
+        takeUntilDestroyed()
+      )
+      .subscribe((res) => {
+        this.lookup.set(res);
+      });
+  }
+
   readonly loading = signal(false);
   readonly createOpen = signal(false);
   readonly editingLead = signal<LeadRecord | null>(null);
@@ -84,7 +106,27 @@ export class LeadsComponent implements OnInit {
 
   readonly leadFields = computed<GlobalFormField[]>(() => [
     { key: 'customerName', label: 'Customer / Dealer Name', type: 'text', required: true },
-    { key: 'customerPhone', label: 'Customer Phone', type: 'tel', required: true },
+    {
+      key: 'customerPhone',
+      label: 'Customer Mobile Number',
+      type: 'tel',
+      required: true,
+      minLength: 10,
+      maxLength: 10,
+      pattern: /^\d{10}$/,
+      patternMessage: 'Mobile number must be 10 digits (numbers only).',
+      placeholder: '10-digit mobile number',
+    },
+    {
+      key: 'vehicleNumber',
+      label: 'Vehicle Number',
+      type: 'text',
+      required: true,
+      placeholder: 'e.g. MH01AB1234',
+      pattern: /^[A-Za-z0-9\s-]{4,20}$/,
+      patternMessage: 'Enter a valid vehicle registration number (4–20 alphanumeric characters).',
+      hint: 'Must be unique across all leads.',
+    },
     { key: 'productName', label: 'Vehicle / Loan Product', type: 'text', required: true },
     { key: 'amount', label: 'Amount (INR)', type: 'number', required: true },
     {
@@ -182,39 +224,38 @@ export class LeadsComponent implements OnInit {
       this.assignableSalesUsers.set(res.assignableSalesUsers);
       this.cities.set(res.cities);
 
-      if (!this.selectedSalesId() && res.salesUsers.length > 0) {
+      if (this.auth.canViewLeadVisibilityExplorer() && !this.selectedSalesId() && res.salesUsers.length > 0) {
         const tm1 = res.salesUsers.find((u) => u.email.startsWith('tm1')) || res.salesUsers[0];
         this.selectedSalesId.set(tm1.id);
         this.selectedLookupCityId.set(tm1.cityId || res.cities[0]?.id || null);
-        await this.runLookup(tm1.id, this.selectedLookupCityId());
+        this.runLookup(tm1.id, this.selectedLookupCityId());
       }
     } finally {
       this.loading.set(false);
     }
   }
 
-  async onSimulatorSalesChange(salesUserId: number | string): Promise<void> {
+  onSimulatorSalesChange(salesUserId: number | string): void {
     const id = Number(salesUserId);
     if (!id) return;
     this.selectedSalesId.set(id);
     const su = this.salesUsers().find((u) => u.id === id);
     const defaultCityId = su?.cityId || this.selectedLookupCityId() || this.cities()[0]?.id || null;
     this.selectedLookupCityId.set(defaultCityId);
-    await this.runLookup(id, defaultCityId);
+    this.runLookup(id, defaultCityId);
   }
 
-  async onSimulatorCityChange(cityId: number | string): Promise<void> {
+  onSimulatorCityChange(cityId: number | string): void {
     const cId = Number(cityId) || null;
     this.selectedLookupCityId.set(cId);
     const sId = this.selectedSalesId();
     if (sId) {
-      await this.runLookup(sId, cId);
+      this.runLookup(sId, cId);
     }
   }
 
-  async runLookup(salesUserId: number, cityId: number | null): Promise<void> {
-    const res = await this.api.lookupLeadVisibility(salesUserId, cityId);
-    this.lookup.set(res);
+  runLookup(salesUserId: number, cityId: number | null): void {
+    this.lookupTrigger$.next({ salesUserId, cityId });
   }
 
   formatChain(chain: LeadVisibilityLookup['salesReportingChain']): string {
@@ -286,6 +327,7 @@ export class LeadsComponent implements OnInit {
     this.leadInitial.set({
       customerName: lead.customer_name,
       customerPhone: lead.customer_phone,
+      vehicleNumber: lead.vehicle_number || '',
       productName: lead.product_name,
       amount: lead.amount,
       stage: lead.stage,
@@ -319,8 +361,9 @@ export class LeadsComponent implements OnInit {
       this.createOpen.set(false);
       await this.loadLeads();
     } catch (err: unknown) {
-      const msg = (err as { error?: { error?: string } })?.error?.error || 'Could not save lead.';
-      this.toast.error('Failed', msg);
+      const httpErr = err as { status?: number; error?: { error?: string } };
+      const msg = httpErr?.error?.error || 'Could not save lead.';
+      this.toast.error(httpErr?.status === 409 ? 'Duplicate Vehicle Number' : 'Failed', msg);
     } finally {
       this.saving.set(false);
     }

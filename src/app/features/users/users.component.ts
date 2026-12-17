@@ -1,5 +1,8 @@
 import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { EMPTY, Subject } from 'rxjs';
+import { catchError, finalize, switchMap } from 'rxjs/operators';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
 import { ModalService } from '../../core/services/modal.service';
@@ -65,6 +68,32 @@ export class UsersComponent implements OnInit {
     page: 1,
     pageSize: 10,
   };
+  private readonly usersLoadTrigger$ = new Subject<Record<string, string | number>>();
+
+  constructor() {
+    this.usersLoadTrigger$
+      .pipe(
+        switchMap((query) => {
+          this.loading.set(true);
+          return this.api.getUsers$(query).pipe(
+            catchError((err: unknown) => {
+              const msg =
+                (err as { error?: { error?: string } })?.error?.error || 'Failed to load users.';
+              this.toast.error('Load Error', msg);
+              return EMPTY;
+            }),
+            finalize(() => this.loading.set(false))
+          );
+        }),
+        takeUntilDestroyed()
+      )
+      .subscribe((res) => {
+        this.users.set(res.items);
+        this.total.set(res.total);
+        this.page.set(res.page);
+        this.pageSize.set(res.pageSize);
+      });
+  }
 
   readonly columns: TableColumn[] = [
     { key: 'name', label: 'User', sortable: true },
@@ -127,7 +156,10 @@ export class UsersComponent implements OnInit {
         label: 'Mobile Number',
         type: 'tel',
         required: true,
-        minLength: 7,
+        minLength: 10,
+        maxLength: 10,
+        pattern: /^\d{10}$/,
+        patternMessage: 'Mobile number must be 10 digits (numbers only).',
         placeholder: '9800000008',
       },
       {
@@ -215,7 +247,8 @@ export class UsersComponent implements OnInit {
   });
 
   async ngOnInit(): Promise<void> {
-    await Promise.all([this.loadMasters(), this.loadUsers()]);
+    this.loadUsers();
+    await this.loadMasters();
   }
 
   async loadMasters(): Promise<void> {
@@ -229,20 +262,8 @@ export class UsersComponent implements OnInit {
     this.locations.set(lRes.items);
   }
 
-  async loadUsers(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const res = await this.api.getUsers(this.tableQuery);
-      this.users.set(res.items);
-      this.total.set(res.total);
-      this.page.set(res.page);
-      this.pageSize.set(res.pageSize);
-    } catch (err: unknown) {
-      const msg = (err as { error?: { error?: string } })?.error?.error || 'Failed to load users.';
-      this.toast.error('Load Error', msg);
-    } finally {
-      this.loading.set(false);
-    }
+  loadUsers(): void {
+    this.usersLoadTrigger$.next({ ...this.tableQuery });
   }
 
   onTableChange(state: TableStateChange): void {
@@ -340,7 +361,8 @@ export class UsersComponent implements OnInit {
         this.toast.success('User Created', res.message);
       }
       this.formOpen.set(false);
-      await Promise.all([this.loadMasters(), this.loadUsers()]);
+      this.loadUsers();
+      await this.loadMasters();
     } catch (err: unknown) {
       const httpErr = err as { status?: number; error?: { error?: string } };
       const msg = httpErr?.error?.error || 'Could not save user.';
@@ -371,7 +393,7 @@ export class UsersComponent implements OnInit {
     try {
       const res = await this.api.toggleUserStatus(user.id, nextActive);
       this.toast.success('Status Updated', res.message);
-      await this.loadUsers();
+      this.loadUsers();
     } catch (err: unknown) {
       const msg = (err as { error?: { error?: string } })?.error?.error || 'Action failed.';
       this.toast.error('Action Blocked', msg);

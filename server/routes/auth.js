@@ -2,6 +2,7 @@ const express = require('express');
 const { query, queryOne } = require('../db');
 const { verifyPassword, signToken, loadAuthenticatedUser, requireAuth } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/asyncHandler');
+const { getDownlineUserIds } = require('../services/hierarchy');
 
 const router = express.Router();
 
@@ -53,6 +54,7 @@ router.get(
 
 router.get(
   '/demo-accounts',
+  requireAuth,
   asyncHandler(async (req, res) => {
     const rows = await query(
       `SELECT u.id, u.name, u.email, u.is_active,
@@ -65,9 +67,20 @@ router.get(
        ORDER BY r.is_admin DESC, r.is_hr DESC, r.team ASC, r.level DESC, u.id ASC`
     );
 
+    const canSeeAll =
+      Boolean(req.user.isAdmin) ||
+      Boolean(req.user.isHr) ||
+      String(req.user.roleName || '').trim().toUpperCase() === 'BH';
+
+    let scopedRows = rows;
+    if (!canSeeAll) {
+      const allowedIds = await getDownlineUserIds(req.user.id, true);
+      scopedRows = rows.filter((r) => allowedIds.has(r.id));
+    }
+
     res.json({
       defaultPassword: 'Password@123',
-      accounts: rows.map((r) => ({
+      accounts: scopedRows.map((r) => ({
         id: r.id,
         name: r.name,
         email: r.email,

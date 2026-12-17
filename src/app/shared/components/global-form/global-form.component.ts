@@ -157,6 +157,9 @@ export class GlobalFormComponent implements OnChanges {
       v.push(field.type === 'toggle' ? Validators.requiredTrue : Validators.required);
     }
     if (field.type === 'email') v.push(Validators.email);
+    if (field.type === 'tel' && !field.pattern) {
+      v.push(Validators.pattern(/^\d{10}$/));
+    }
     if (field.minLength) v.push(Validators.minLength(field.minLength));
     if (field.maxLength) v.push(Validators.maxLength(field.maxLength));
     if (field.pattern) v.push(Validators.pattern(field.pattern));
@@ -206,13 +209,49 @@ export class GlobalFormComponent implements OnChanges {
       return `Cannot exceed ${errors['maxlength'].requiredLength} characters.`;
     }
     if (errors['pattern']) {
-      return field.patternMessage || `Invalid ${field.label.toLowerCase()} format.`;
+      if (field.patternMessage) return field.patternMessage;
+      if (field.type === 'tel') return `${field.label} must be 10 digits (numbers only).`;
+      return `Invalid ${field.label.toLowerCase()} format.`;
     }
     return `Invalid ${field.label.toLowerCase()}.`;
   }
 
   togglePasswordVisibility(key: string): void {
     this.revealedPasswords.update((prev) => ({ ...prev, [key]: !prev[key] }));
+  }
+
+  onTelKeydown(event: KeyboardEvent): void {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const allowedKeys = [
+      'Backspace',
+      'Delete',
+      'Tab',
+      'Escape',
+      'Enter',
+      'ArrowLeft',
+      'ArrowRight',
+      'ArrowUp',
+      'ArrowDown',
+      'Home',
+      'End',
+    ];
+    if (allowedKeys.includes(event.key)) return;
+    if (!/^\d$/.test(event.key)) {
+      event.preventDefault();
+    }
+  }
+
+  onTelInput(key: string, event: Event, maxLen = 10): void {
+    const input = event.target as HTMLInputElement;
+    const digitsOnly = input.value.replace(/\D+/g, '').slice(0, maxLen);
+    if (input.value !== digitsOnly) {
+      input.value = digitsOnly;
+    }
+    const ctrl = this.form.get(key);
+    if (ctrl && ctrl.value !== digitsOnly) {
+      ctrl.setValue(digitsOnly, { emitEvent: false });
+      ctrl.updateValueAndValidity({ emitEvent: false });
+    }
   }
 
   isMultiSelected(key: string, value: unknown): boolean {

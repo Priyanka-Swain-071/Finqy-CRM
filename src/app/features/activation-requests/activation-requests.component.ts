@@ -1,6 +1,9 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { EMPTY, Subject } from 'rxjs';
+import { catchError, finalize, switchMap } from 'rxjs/operators';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -66,6 +69,24 @@ export class ActivationRequestsComponent implements OnInit {
   readonly viewingHistory = signal<ActivationRequest | null>(null);
 
   private hrQuery: Record<string, string | undefined> = {};
+  private readonly hrQueueTrigger$ = new Subject<Record<string, string | undefined>>();
+
+  constructor() {
+    this.hrQueueTrigger$
+      .pipe(
+        switchMap((query) => {
+          this.loading.set(true);
+          return this.api.getHrQueue$(query).pipe(
+            catchError(() => EMPTY),
+            finalize(() => this.loading.set(false))
+          );
+        }),
+        takeUntilDestroyed()
+      )
+      .subscribe((res) => {
+        this.hrQueue.set(res.items);
+      });
+  }
 
   readonly managerColumns: TableColumn[] = [
     { key: 'targetUserName', label: 'User', sortable: true },
@@ -152,7 +173,7 @@ export class ActivationRequestsComponent implements OnInit {
   async ngOnInit(): Promise<void> {
     if (this.auth.isHr()) {
       this.activeTab.set('hr');
-      await this.loadHrQueue();
+      this.loadHrQueue();
     }
     await this.loadManagerData();
   }
@@ -171,15 +192,9 @@ export class ActivationRequestsComponent implements OnInit {
     }
   }
 
-  async loadHrQueue(): Promise<void> {
+  loadHrQueue(): void {
     if (!this.auth.isHr()) return;
-    this.loading.set(true);
-    try {
-      const res = await this.api.getHrQueue(this.hrQuery);
-      this.hrQueue.set(res.items);
-    } finally {
-      this.loading.set(false);
-    }
+    this.hrQueueTrigger$.next({ ...this.hrQuery });
   }
 
   onHrFilterChange(ev: TableStateChange): void {
@@ -230,7 +245,8 @@ export class ActivationRequestsComponent implements OnInit {
       });
       this.toast.success(`Request ${this.decisionType()}`, res.message);
       this.decidingReq.set(null);
-      await Promise.all([this.loadHrQueue(), this.loadManagerData(), this.auth.refreshMe()]);
+      await Promise.all([this.loadManagerData(), this.auth.refreshMe()]);
+      this.loadHrQueue();
     } catch (err: unknown) {
       const msg = (err as { error?: { error?: string } })?.error?.error || 'Decision failed.';
       this.toast.error('Action Failed', msg);

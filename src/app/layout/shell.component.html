@@ -114,10 +114,30 @@
           </button>
 
           @if (personaMenuOpen()) {
-            <div class="dropdown-panel persona-panel animate-in">
+            <div class="dropdown-panel persona-panel animate-in" (click)="$event.stopPropagation()">
               <div class="dropdown-head">
                 <span>Demo Persona Switcher</span>
                 <small>Password&#64;123</small>
+              </div>
+              <div class="persona-search-box">
+                <app-icon name="search" [size]="14" />
+                <input
+                  type="text"
+                  class="persona-search-input"
+                  placeholder="Search name, role, city, hub..."
+                  [value]="personaSearch()"
+                  (input)="personaSearch.set($any($event.target).value)"
+                />
+                @if (personaSearch()) {
+                  <button
+                    type="button"
+                    class="persona-clear-btn"
+                    (click)="personaSearch.set('')"
+                    aria-label="Clear search"
+                  >
+                    <app-icon name="x" [size]="13" />
+                  </button>
+                }
               </div>
               <div class="dropdown-list">
                 @for (acc of activeDemoAccounts(); track acc.id) {
@@ -137,6 +157,8 @@
                       <app-status-badge label="Active" tone="success" />
                     }
                   </button>
+                } @empty {
+                  <div class="notif-empty">No matching profiles found.</div>
                 }
               </div>
             </div>
@@ -159,35 +181,39 @@
 
           @if (notifOpen()) {
             <div class="dropdown-panel notif-panel animate-in">
-              <div class="dropdown-head">
-                <span>Notifications</span>
-                <button
-                  type="button"
-                  class="link-btn"
-                  (click)="markAllRead()"
-                  [disabled]="notifications().length === 0"
-                >
-                  Mark all read
-                </button>
-              </div>
-              <div class="dropdown-list">
-                @if (notifications().length === 0) {
-                  <div class="notif-empty">No notifications yet.</div>
-                } @else {
-                  @for (n of notifications(); track n.id) {
-                    <button
-                      type="button"
-                      class="notif-item"
-                      [class.unread]="!n.isRead"
-                      (click)="openNotification(n)"
-                    >
-                      <div class="notif-title">{{ n.title }}</div>
-                      <div class="notif-msg">{{ n.message }}</div>
-                      <div class="notif-time">{{ n.createdAt }}</div>
-                    </button>
+              @if (notifications$ | async; as notifList) {
+                <div class="dropdown-head">
+                  <span>Notifications</span>
+                  <button
+                    type="button"
+                    class="link-btn"
+                    (click)="markAllRead()"
+                    [disabled]="notifList.length === 0"
+                  >
+                    Mark all read
+                  </button>
+                </div>
+                <div class="dropdown-list">
+                  @if (notifList.length === 0) {
+                    <div class="notif-empty">No notifications yet.</div>
+                  } @else {
+                    @for (n of notifList; track n.id) {
+                      <button
+                        type="button"
+                        class="notif-item"
+                        [class.unread]="!n.isRead"
+                        (click)="openNotification(n)"
+                      >
+                        <div class="notif-title">{{ n.title }}</div>
+                        <div class="notif-msg">{{ n.message }}</div>
+                        <div class="notif-time">{{ n.createdAt }}</div>
+                      </button>
+                    }
                   }
-                }
-              </div>
+                </div>
+              } @else {
+                <div class="notif-empty">Loading notifications...</div>
+              }
             </div>
           }
         </div>
