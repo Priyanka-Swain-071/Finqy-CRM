@@ -31,6 +31,20 @@ export class DashboardComponent implements OnInit {
   readonly pieMode = signal<'team' | 'status'>('team');
   readonly graph2Mode = signal<'department' | 'leads30d'>('department');
 
+  readonly isOrgScope = computed(() => {
+    const u = this.auth.currentUser();
+    return Boolean(u && (u.isAdmin || u.isHr || u.roleName.trim().toUpperCase() === 'BH'));
+  });
+
+  readonly hasTeamScope = computed(() => !this.isOrgScope() && this.auth.canViewTeam());
+
+  readonly isLeafRole = computed(() => !this.isOrgScope() && !this.auth.canViewTeam());
+
+  readonly maxLeadsByStatus = computed(() => {
+    const statuses = this.charts()?.leadsByOpsStatus || [];
+    return Math.max(1, ...statuses.map((s) => s.count));
+  });
+
   readonly maxUsers30d = computed(() => {
     const days = this.charts()?.last30Days || [];
     return Math.max(1, ...days.map((d) => d.newUsers));

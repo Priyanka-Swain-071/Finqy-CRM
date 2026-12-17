@@ -94,4 +94,35 @@ describe('DashboardComponent', () => {
     expect(comp.barHeightPct(1, 100)).toBe(8);
     expect(comp.barHeightPct(50, 100)).toBe(50);
   });
+
+  it('should render only leads KPI & lead charts for leaf role (e.g. TM)', async () => {
+    const authService = TestBed.inject(AuthService) as unknown as {
+      currentUser: ReturnType<typeof signal>;
+      isAdmin: ReturnType<typeof signal>;
+      canViewTeam: ReturnType<typeof signal>;
+    };
+    authService.currentUser.set({
+      id: 8,
+      name: 'Arjun Patel (TM1)',
+      roleName: 'TM',
+      team: 'Sales',
+      roleLevel: 1,
+      isAdmin: false,
+      isHr: false,
+    });
+    authService.isAdmin.set(false);
+    authService.canViewTeam.set(false);
+
+    const fixture = TestBed.createComponent(DashboardComponent);
+    await fixture.componentInstance.ngOnInit();
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent || '';
+    expect(text).toContain('My Visible Leads');
+    expect(text).toContain('Last 30 Days Leads');
+    expect(text).toContain('Leads by Ops Status');
+    expect(text).not.toContain('Total Users');
+    expect(text).not.toContain('Location Master');
+    expect(text).not.toContain('All Users Pie Chart');
+  });
 });

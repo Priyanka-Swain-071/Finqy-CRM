@@ -901,3 +901,29 @@ test('14. Switch Persona scoping & Lead Visibility Operation role ordering', asy
   assert.ok(idxOf('Deputy Checker') < idxOf('Checker'));
   assert.ok(idxOf('Checker') < idxOf('Finance'));
 });
+
+test('15. Dashboard summary is scoped: TM sees only own leads, RH sees downline users/cities/leads, Admin sees org-wide', async () => {
+  const admin = await login('admin@company.com');
+  const rh1 = await login('rh1@company.com');
+  const tm1 = await login('tm1@company.com');
+
+  const adminDash = await api('GET', '/api/dashboard/summary', null, admin.token);
+  const rhDash = await api('GET', '/api/dashboard/summary', null, rh1.token);
+  const tmDash = await api('GET', '/api/dashboard/summary', null, tm1.token);
+
+  assert.equal(adminDash.status, 200);
+  assert.equal(rhDash.status, 200);
+  assert.equal(tmDash.status, 200);
+
+  // TM1 has no downline users and only sees their own visible leads
+  assert.equal(tmDash.data.stats.totalUsers, 0);
+  assert.equal(tmDash.data.stats.totalCities, 0);
+  assert.ok(tmDash.data.stats.totalLeads > 0);
+  assert.ok(tmDash.data.stats.totalLeads < adminDash.data.stats.totalLeads);
+
+  // RH1 sees downline users and covered cities, strictly fewer than org-wide Admin
+  assert.ok(rhDash.data.stats.totalUsers > 0);
+  assert.ok(rhDash.data.stats.totalUsers < adminDash.data.stats.totalUsers);
+  assert.ok(rhDash.data.stats.totalCities > 0);
+  assert.ok(rhDash.data.stats.totalCities < adminDash.data.stats.totalCities);
+});
