@@ -1,6 +1,6 @@
 const express = require('express');
 const { query, queryOne, execute, withTransaction } = require('../db');
-const { requireAuth, requireHr } = require('../middleware/auth');
+const { requireAuth, requireHr, requirePermission } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/asyncHandler');
 const { getDownlineUserIds } = require('../services/hierarchy');
 
@@ -84,6 +84,7 @@ router.use(requireAuth);
 
 router.get(
   '/eligible-users',
+  requirePermission('ActivationRequests', 'View'),
   asyncHandler(async (req, res) => {
     const downlineIds = await getDownlineUserIds(req.user.id, false);
     if (downlineIds.size === 0) {
@@ -124,6 +125,7 @@ router.get(
 
 router.get(
   '/my-requests',
+  requirePermission('ActivationRequests', 'View'),
   asyncHandler(async (req, res) => {
     const downlineIds = await getDownlineUserIds(req.user.id, true);
     const idList = Array.from(downlineIds);
@@ -142,6 +144,7 @@ router.get(
 
 router.post(
   '/',
+  requirePermission('ActivationRequests', 'Create'),
   asyncHandler(async (req, res) => {
     const targetUserId = Number(req.body?.targetUserId);
     const reason = String(req.body?.reason || '').trim();
@@ -230,6 +233,7 @@ router.post(
 router.get(
   '/hr-queue',
   requireHr,
+  requirePermission('ActivationRequests', 'View'),
   asyncHandler(async (req, res) => {
     const { status = '', team = '', dateFrom = '', dateTo = '', search = '' } = req.query;
 
@@ -268,6 +272,7 @@ router.get(
 router.post(
   '/:id/decide',
   requireHr,
+  requirePermission('ActivationRequests', 'Update'),
   asyncHandler(async (req, res) => {
     const requestId = Number(req.params.id);
     const decision = String(req.body?.decision || '').trim();

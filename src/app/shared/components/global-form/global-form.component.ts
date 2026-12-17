@@ -16,6 +16,7 @@ import {
   Validators,
 } from '@angular/forms';
 import { Subscription } from 'rxjs';
+import { PermissionAction, RolePermissions } from '../../../core/models/types';
 import { FormFieldChangeEvent, GlobalFormField } from './global-form.types';
 import { IconComponent } from '../icon/icon.component';
 
@@ -76,6 +77,59 @@ import { IconComponent } from '../icon/icon.component';
                         </label>
                       }
                     }
+                  </div>
+                }
+
+                @case ('permissions') {
+                  <div class="perm-matrix-wrap">
+                    <table class="perm-table">
+                      <thead>
+                        <tr>
+                          <th>Module</th>
+                          <th>Create</th>
+                          <th>View</th>
+                          <th>Update</th>
+                          <th>Delete</th>
+                          <th>All</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        @for (mod of field.permissionModules || []; track mod.module) {
+                          <tr>
+                            <td>
+                              <div class="perm-mod-name">{{ mod.label }}</div>
+                              @if (mod.description) {
+                                <div class="perm-mod-desc">{{ mod.description }}</div>
+                              }
+                            </td>
+                            @for (act of permActions; track act) {
+                              <td class="perm-check-cell">
+                                @if (mod.actions.includes(act)) {
+                                  <input
+                                    type="checkbox"
+                                    [checked]="hasPermAction(field.key, mod.module, act)"
+                                    (change)="togglePermAction(field.key, mod.module, act, mod.actions)"
+                                  />
+                                } @else {
+                                  <span class="perm-na">—</span>
+                                }
+                              </td>
+                            }
+                            <td class="perm-check-cell">
+                              <input
+                                type="checkbox"
+                                [checked]="hasAllPermActions(field.key, mod.module, mod.actions)"
+                                (change)="toggleAllPermActions(field.key, mod.module, mod.actions)"
+                              />
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                    <div class="perm-json-preview">
+                      <div class="perm-json-head">Permission JSON (module → actions)</div>
+                      <pre>{{ formatPermissionsJson(field.key) }}</pre>
+                    </div>
                   </div>
                 }
 
@@ -302,6 +356,92 @@ import { IconComponent } from '../icon/icon.component';
       color: var(--text-muted);
     }
 
+    .perm-matrix-wrap {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      background: var(--bg-surface);
+    }
+
+    .perm-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+
+      th {
+        background: var(--bg-subtle);
+        padding: 8px 10px;
+        text-align: center;
+        font-weight: 700;
+        color: var(--text-muted);
+        border-bottom: 1px solid var(--border);
+        font-size: 0.74rem;
+        text-transform: uppercase;
+
+        &:first-child {
+          text-align: left;
+        }
+      }
+
+      td {
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      tr:last-child td {
+        border-bottom: none;
+      }
+    }
+
+    .perm-mod-name {
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .perm-mod-desc {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    .perm-check-cell {
+      text-align: center;
+
+      input {
+        width: 16px;
+        height: 16px;
+        accent-color: var(--primary);
+        cursor: pointer;
+      }
+    }
+
+    .perm-na {
+      color: var(--text-muted);
+    }
+
+    .perm-json-preview {
+      border-top: 1px solid var(--border);
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 10px 12px;
+
+      pre {
+        margin: 4px 0 0;
+        font-family: var(--font-mono);
+        font-size: 0.74rem;
+        line-height: 1.4;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+    }
+
+    .perm-json-head {
+      font-size: 0.69rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #94a3b8;
+    }
+
     .checkbox-pill {
       display: inline-flex;
       align-items: center;
@@ -440,6 +580,7 @@ export class GlobalFormComponent implements OnChanges {
   readonly fieldChange = output<FormFieldChangeEvent>();
 
   form: FormGroup = this.fb.group({});
+  readonly permActions: PermissionAction[] = ['Create', 'View', 'Update', 'Delete'];
   readonly revealedPasswords = signal<Record<string, boolean>>({});
   private subs: Subscription[] = [];
   private builtKeys = '';
@@ -499,7 +640,9 @@ export class GlobalFormComponent implements OnChanges {
                 ? false
                 : field.type === 'multiselect'
                   ? []
-                  : null;
+                  : field.type === 'permissions'
+                    ? {}
+                    : null;
 
       const validators = this.buildValidators(field);
       const ctrl = new FormControl(val, validators);
@@ -533,7 +676,9 @@ export class GlobalFormComponent implements OnChanges {
               ? false
               : field.type === 'multiselect'
                 ? []
-                : null;
+                : field.type === 'permissions'
+                  ? {}
+                  : null;
     }
     this.form.patchValue(patch, { emitEvent: false });
     this.form.markAsPristine();
@@ -622,6 +767,64 @@ export class GlobalFormComponent implements OnChanges {
     }
     ctrl.setValue(current);
     ctrl.markAsDirty();
+  }
+
+  private getPermObj(key: string): RolePermissions {
+    const raw = this.form.get(key)?.value;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    return raw as RolePermissions;
+  }
+
+  hasPermAction(key: string, moduleName: string, action: PermissionAction): boolean {
+    const actions = this.getPermObj(key)[moduleName];
+    return Array.isArray(actions) && actions.includes(action);
+  }
+
+  hasAllPermActions(key: string, moduleName: string, allowed: PermissionAction[]): boolean {
+    const actions = this.getPermObj(key)[moduleName] || [];
+    return allowed.length > 0 && allowed.every((a) => actions.includes(a));
+  }
+
+  togglePermAction(
+    key: string,
+    moduleName: string,
+    action: PermissionAction,
+    allowed: PermissionAction[]
+  ): void {
+    const ctrl = this.form.get(key);
+    if (!ctrl) return;
+    const next: RolePermissions = { ...this.getPermObj(key) };
+    const existing = new Set<PermissionAction>(Array.isArray(next[moduleName]) ? next[moduleName] : []);
+    if (existing.has(action)) {
+      existing.delete(action);
+    } else {
+      existing.add(action);
+    }
+    const ordered = allowed.filter((a) => existing.has(a));
+    if (ordered.length > 0) {
+      next[moduleName] = ordered;
+    } else {
+      delete next[moduleName];
+    }
+    ctrl.setValue(next);
+    ctrl.markAsDirty();
+  }
+
+  toggleAllPermActions(key: string, moduleName: string, allowed: PermissionAction[]): void {
+    const ctrl = this.form.get(key);
+    if (!ctrl) return;
+    const next: RolePermissions = { ...this.getPermObj(key) };
+    if (this.hasAllPermActions(key, moduleName, allowed)) {
+      delete next[moduleName];
+    } else {
+      next[moduleName] = [...allowed];
+    }
+    ctrl.setValue(next);
+    ctrl.markAsDirty();
+  }
+
+  formatPermissionsJson(key: string): string {
+    return JSON.stringify(this.getPermObj(key), null, 2);
   }
 
   onSubmit(): void {

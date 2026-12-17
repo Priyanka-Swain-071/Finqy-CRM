@@ -1,6 +1,6 @@
 const express = require('express');
 const { query, queryOne, execute } = require('../db');
-const { hashPassword, requireAuth, requireAdmin } = require('../middleware/auth');
+const { hashPassword, requireAuth, requirePermission } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/asyncHandler');
 
 const router = express.Router();
@@ -163,10 +163,11 @@ async function validateAndNormalizeUserPayload(body, existingUserId = null) {
   };
 }
 
-router.use(requireAuth, requireAdmin);
+router.use(requireAuth);
 
 router.get(
   '/',
+  requirePermission('Users', 'View'),
   asyncHandler(async (req, res) => {
     const {
       search = '',
@@ -241,6 +242,7 @@ router.get(
 
 router.get(
   '/by-role/:roleId',
+  requirePermission('Users', 'View'),
   asyncHandler(async (req, res) => {
     const rows = await query(
       `SELECT u.id, u.name, u.email, u.is_active, r.name AS role_name
@@ -265,6 +267,7 @@ router.get(
 
 router.get(
   '/:id',
+  requirePermission('Users', 'View'),
   asyncHandler(async (req, res) => {
     const row = await queryOne(`${USER_SELECT_SQL} WHERE u.id = ?`, [Number(req.params.id)]);
     if (!row) return res.status(404).json({ error: 'User not found.' });
@@ -274,6 +277,7 @@ router.get(
 
 router.post(
   '/',
+  requirePermission('Users', 'Create'),
   asyncHandler(async (req, res) => {
     const validation = await validateAndNormalizeUserPayload(req.body || {});
     if (validation.error) {
@@ -308,6 +312,7 @@ router.post(
 
 router.put(
   '/:id',
+  requirePermission('Users', 'Update'),
   asyncHandler(async (req, res) => {
     const userId = Number(req.params.id);
     const existing = await queryOne('SELECT * FROM users WHERE id = ?', [userId]);
@@ -351,6 +356,7 @@ router.put(
 
 router.patch(
   '/:id/status',
+  requirePermission('Users', 'Update'),
   asyncHandler(async (req, res) => {
     const userId = Number(req.params.id);
     const existing = await queryOne('SELECT id, name, is_active FROM users WHERE id = ?', [userId]);

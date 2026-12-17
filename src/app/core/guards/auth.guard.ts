@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { AuthService } from '../services/auth.service';
 import { ToastService } from '../services/toast.service';
+import { PermissionAction } from '../models/types';
 
 export const authGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
@@ -22,9 +23,22 @@ export const adminGuard: CanActivateFn = () => {
   return router.createUrlTree(['/dashboard']);
 };
 
+export function permissionGuard(moduleName: string, action: PermissionAction = 'View'): CanActivateFn {
+  return () => {
+    const auth = inject(AuthService);
+    const toast = inject(ToastService);
+    const router = inject(Router);
+
+    if (!auth.isLoggedIn()) return router.createUrlTree(['/login']);
+    if (auth.hasPermission(moduleName, action)) return true;
+
+    toast.error('Permission Denied', `Your role lacks "${moduleName}:${action}" permission.`);
+    return router.createUrlTree(['/dashboard']);
+  };
+}
+
 export const hrGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
-  const toast = inject(ToastService);
   const router = inject(Router);
 
   if (!auth.isLoggedIn()) return router.createUrlTree(['/login']);

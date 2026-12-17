@@ -2,6 +2,7 @@ const { queryOne, execute, withTransaction, closePool } = require('./db');
 const { runMigrations } = require('./migrate');
 const { hashPassword } = require('./middleware/auth');
 const { recomputeRoleLevels } = require('./services/hierarchy');
+const { getDefaultPermissionsForRole } = require('./services/permissions');
 
 async function seedDatabase() {
   await runMigrations();
@@ -52,22 +53,27 @@ async function seedDatabase() {
     const chennaiId = (await execute('INSERT INTO cities (name, state_id, location_id, is_active) VALUES (?, ?, ?, 1)', ['Chennai', tnId, loc2Id], conn)).insertId;
     await execute('INSERT INTO cities (name, state_id, location_id, is_active) VALUES (?, ?, ?, 1)', ['New Delhi', dlId, loc3Id], conn);
 
-    // 4. Seed Roles
-    const roleSql = `INSERT INTO roles (name, team, reports_to_role_id, level, is_admin, is_hr, is_active) VALUES (?, ?, ?, 1, ?, ?, 1)`;
-    const adminRoleId = (await execute(roleSql, ['Admin', 'System', null, 1, 0], conn)).insertId;
-    const hrRoleId = (await execute(roleSql, ['HR', 'System', null, 0, 1], conn)).insertId;
+    // 4. Seed Roles (with JSON module-action permissions)
+    const adminPerms = JSON.stringify(getDefaultPermissionsForRole({ team: 'System', isAdmin: 1, isHr: 0 }));
+    const hrPerms = JSON.stringify(getDefaultPermissionsForRole({ team: 'System', isAdmin: 0, isHr: 1 }));
+    const salesPerms = JSON.stringify(getDefaultPermissionsForRole({ team: 'Sales', isAdmin: 0, isHr: 0 }));
+    const opsPerms = JSON.stringify(getDefaultPermissionsForRole({ team: 'Operation', isAdmin: 0, isHr: 0 }));
 
-    const bhRoleId = (await execute(roleSql, ['BH', 'Sales', null, 0, 0], conn)).insertId;
-    const zhRoleId = (await execute(roleSql, ['ZH', 'Sales', bhRoleId, 0, 0], conn)).insertId;
-    const rhRoleId = (await execute(roleSql, ['RH', 'Sales', zhRoleId, 0, 0], conn)).insertId;
-    const amRoleId = (await execute(roleSql, ['AM', 'Sales', rhRoleId, 0, 0], conn)).insertId;
-    const tmRoleId = (await execute(roleSql, ['TM', 'Sales', amRoleId, 0, 0], conn)).insertId;
+    const roleSql = `INSERT INTO roles (name, team, reports_to_role_id, level, is_admin, is_hr, is_active, permissions) VALUES (?, ?, ?, 1, ?, ?, 1, ?)`;
+    const adminRoleId = (await execute(roleSql, ['Admin', 'System', null, 1, 0, adminPerms], conn)).insertId;
+    const hrRoleId = (await execute(roleSql, ['HR', 'System', null, 0, 1, hrPerms], conn)).insertId;
 
-    const pddRoleId = (await execute(roleSql, ['PDD', 'Operation', bhRoleId, 0, 0], conn)).insertId;
-    const rtoRoleId = (await execute(roleSql, ['RTO', 'Operation', pddRoleId, 0, 0], conn)).insertId;
-    const checkerRoleId = (await execute(roleSql, ['Checker', 'Operation', bhRoleId, 0, 0], conn)).insertId;
-    const deputyCheckerRoleId = (await execute(roleSql, ['Deputy Checker', 'Operation', checkerRoleId, 0, 0], conn)).insertId;
-    const financeRoleId = (await execute(roleSql, ['Finance', 'Operation', bhRoleId, 0, 0], conn)).insertId;
+    const bhRoleId = (await execute(roleSql, ['BH', 'Sales', null, 0, 0, salesPerms], conn)).insertId;
+    const zhRoleId = (await execute(roleSql, ['ZH', 'Sales', bhRoleId, 0, 0, salesPerms], conn)).insertId;
+    const rhRoleId = (await execute(roleSql, ['RH', 'Sales', zhRoleId, 0, 0, salesPerms], conn)).insertId;
+    const amRoleId = (await execute(roleSql, ['AM', 'Sales', rhRoleId, 0, 0, salesPerms], conn)).insertId;
+    const tmRoleId = (await execute(roleSql, ['TM', 'Sales', amRoleId, 0, 0, salesPerms], conn)).insertId;
+
+    const pddRoleId = (await execute(roleSql, ['PDD', 'Operation', bhRoleId, 0, 0, opsPerms], conn)).insertId;
+    const rtoRoleId = (await execute(roleSql, ['RTO', 'Operation', pddRoleId, 0, 0, opsPerms], conn)).insertId;
+    const checkerRoleId = (await execute(roleSql, ['Checker', 'Operation', bhRoleId, 0, 0, opsPerms], conn)).insertId;
+    const deputyCheckerRoleId = (await execute(roleSql, ['Deputy Checker', 'Operation', checkerRoleId, 0, 0, opsPerms], conn)).insertId;
+    const financeRoleId = (await execute(roleSql, ['Finance', 'Operation', bhRoleId, 0, 0, opsPerms], conn)).insertId;
 
     await recomputeRoleLevels(conn);
 

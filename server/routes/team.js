@@ -1,6 +1,6 @@
 const express = require('express');
 const { query } = require('../db');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, requirePermission } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/asyncHandler');
 const { getDownlineUserIds } = require('../services/hierarchy');
 
@@ -86,7 +86,7 @@ function buildTree(users, rootUserId, isAdmin) {
   return roots;
 }
 
-router.use(requireAuth);
+router.use(requireAuth, requirePermission('Team', 'View'));
 
 router.get(
   '/my-team',

@@ -1,6 +1,6 @@
 const express = require('express');
 const { query, queryOne, execute } = require('../db');
-const { requireAuth, requireAdmin } = require('../middleware/auth');
+const { requireAuth, requirePermission } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/asyncHandler');
 
 const router = express.Router();
@@ -35,7 +35,7 @@ router.get(
 
 router.post(
   '/states',
-  requireAdmin,
+  requirePermission('Locations', 'Create'),
   asyncHandler(async (req, res) => {
     const name = String(req.body?.name || '').trim();
     const code = String(req.body?.code || '').trim().toUpperCase() || null;
@@ -63,7 +63,7 @@ router.post(
 
 router.put(
   '/states/:id',
-  requireAdmin,
+  requirePermission('Locations', 'Update'),
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
     const existing = await queryOne('SELECT * FROM states WHERE id = ?', [id]);
@@ -83,7 +83,7 @@ router.put(
 
 router.patch(
   '/states/:id/status',
-  requireAdmin,
+  requirePermission('Locations', 'Update'),
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
     const existing = await queryOne('SELECT * FROM states WHERE id = ?', [id]);
@@ -142,7 +142,7 @@ router.get(
 
 router.post(
   '/hubs',
-  requireAdmin,
+  requirePermission('Locations', 'Create'),
   asyncHandler(async (req, res) => {
     const name = String(req.body?.name || '').trim();
     const description = String(req.body?.description || '').trim() || null;
@@ -161,7 +161,7 @@ router.post(
 
 router.put(
   '/hubs/:id',
-  requireAdmin,
+  requirePermission('Locations', 'Update'),
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
     const existing = await queryOne('SELECT * FROM locations WHERE id = ?', [id]);
@@ -181,7 +181,7 @@ router.put(
 
 router.patch(
   '/hubs/:id/status',
-  requireAdmin,
+  requirePermission('Locations', 'Update'),
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
     const existing = await queryOne('SELECT * FROM locations WHERE id = ?', [id]);
@@ -249,7 +249,7 @@ router.get(
 
 router.post(
   '/cities',
-  requireAdmin,
+  requirePermission('Locations', 'Create'),
   asyncHandler(async (req, res) => {
     const name = String(req.body?.name || '').trim();
     const stateId = Number(req.body?.stateId);
@@ -290,7 +290,7 @@ router.post(
 
 router.put(
   '/cities/:id',
-  requireAdmin,
+  requirePermission('Locations', 'Update'),
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
     const existing = await queryOne('SELECT * FROM cities WHERE id = ?', [id]);
@@ -327,7 +327,7 @@ router.put(
 
 router.patch(
   '/cities/:id/status',
-  requireAdmin,
+  requirePermission('Locations', 'Update'),
   asyncHandler(async (req, res) => {
     const id = Number(req.params.id);
     const existing = await queryOne('SELECT * FROM cities WHERE id = ?', [id]);

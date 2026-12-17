@@ -52,7 +52,7 @@ interface NavItem {
             </a>
           }
 
-          @if (auth.isAdmin()) {
+          @if (adminNav().length > 0) {
             <div class="nav-section-label">Administration</div>
             @for (item of adminNav(); track item.route) {
               <a
@@ -653,18 +653,33 @@ export class ShellComponent implements OnInit {
 
   readonly activeDemoAccounts = computed(() => this.demoAccounts().filter((a) => a.isActive));
 
-  readonly workspaceNav = computed<NavItem[]>(() => [
-    { label: 'Dashboard', route: '/dashboard', icon: 'dashboard' },
-    { label: 'My Team', route: '/my-team', icon: 'network' },
-    { label: 'Lead Visibility', route: '/leads', icon: 'target' },
-    { label: 'Portal Activations', route: '/activation-requests', icon: 'shield-check' },
-  ]);
+  readonly workspaceNav = computed<NavItem[]>(() => {
+    const items: NavItem[] = [{ label: 'Dashboard', route: '/dashboard', icon: 'dashboard' }];
+    if (this.auth.hasPermission('Team', 'View')) {
+      items.push({ label: 'My Team', route: '/my-team', icon: 'network' });
+    }
+    if (this.auth.hasPermission('Lead', 'View')) {
+      items.push({ label: 'Lead Visibility', route: '/leads', icon: 'target' });
+    }
+    if (this.auth.hasPermission('ActivationRequests', 'View')) {
+      items.push({ label: 'Portal Activations', route: '/activation-requests', icon: 'shield-check' });
+    }
+    return items;
+  });
 
-  readonly adminNav = computed<NavItem[]>(() => [
-    { label: 'User Management', route: '/users', icon: 'users', adminOnly: true },
-    { label: 'Location Master', route: '/locations', icon: 'map-pin', adminOnly: true },
-    { label: 'Roles & Hierarchy', route: '/roles', icon: 'git-branch', adminOnly: true },
-  ]);
+  readonly adminNav = computed<NavItem[]>(() => {
+    const items: NavItem[] = [];
+    if (this.auth.hasPermission('Users', 'View')) {
+      items.push({ label: 'User Management', route: '/users', icon: 'users' });
+    }
+    if (this.auth.hasPermission('Locations', 'View')) {
+      items.push({ label: 'Location Master', route: '/locations', icon: 'map-pin' });
+    }
+    if (this.auth.hasPermission('Roles', 'View')) {
+      items.push({ label: 'Roles & Hierarchy', route: '/roles', icon: 'git-branch' });
+    }
+    return items;
+  });
 
   async ngOnInit(): Promise<void> {
     await this.auth.refreshMe();

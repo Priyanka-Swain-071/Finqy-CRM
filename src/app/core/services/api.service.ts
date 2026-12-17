@@ -13,6 +13,8 @@ import {
   MyTeamResponse,
   NotificationItem,
   PaginatedResponse,
+  PermissionCatalogItem,
+  RolePermissions,
   RoleRecord,
   RoleTreeNode,
   StateRecord,
@@ -129,12 +131,27 @@ export class ApiService {
 
   // Roles & Hierarchy
   getRoles() {
-    return firstValueFrom(this.http.get<{ items: RoleRecord[] }>('/api/roles'));
+    return firstValueFrom(
+      this.http.get<{ items: RoleRecord[]; permissionCatalog?: PermissionCatalogItem[] }>('/api/roles')
+    );
   }
 
   getRolesTree() {
     return firstValueFrom(
-      this.http.get<{ roots: RoleTreeNode[]; flat: RoleRecord[] }>('/api/roles/tree')
+      this.http.get<{
+        roots: RoleTreeNode[];
+        flat: RoleRecord[];
+        permissionCatalog?: PermissionCatalogItem[];
+      }>('/api/roles/tree')
+    );
+  }
+
+  updateRolePermissions(id: number, permissions: RolePermissions) {
+    return firstValueFrom(
+      this.http.patch<{ message: string; role: RoleRecord; roles: RoleRecord[] }>(
+        `/api/roles/${id}/permissions`,
+        { permissions }
+      )
     );
   }
 
@@ -207,6 +224,16 @@ export class ApiService {
     return firstValueFrom(
       this.http.post<{ message: string; leadId: number; lead: LeadRecord }>('/api/leads', payload)
     );
+  }
+
+  updateLead(id: number, payload: Record<string, unknown>) {
+    return firstValueFrom(
+      this.http.put<{ message: string; lead: LeadRecord }>(`/api/leads/${id}`, payload)
+    );
+  }
+
+  deleteLead(id: number) {
+    return firstValueFrom(this.http.delete<{ message: string }>(`/api/leads/${id}`));
   }
 
   performLeadOpsAction(

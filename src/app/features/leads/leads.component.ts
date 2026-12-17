@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
+import { ModalService } from '../../core/services/modal.service';
 import { ToastService } from '../../core/services/toast.service';
 import {
   LeadCityOption,
@@ -242,17 +243,36 @@ interface PendingOpsAction {
               Reject
             </button>
           }
-          @if (!canRtoVerify(row) && !canCheckerApprove(row) && !canReject(row)) {
+          @if (canEditLead()) {
+            <button
+              type="button"
+              class="btn btn-secondary btn-xs"
+              (click)="openEditLead(row)"
+            >
+              <app-icon name="edit" [size]="13" />
+              Edit
+            </button>
+          }
+          @if (canDeleteLead()) {
+            <button
+              type="button"
+              class="btn btn-danger-soft btn-xs"
+              (click)="deleteLead(row)"
+            >
+              Delete
+            </button>
+          }
+          @if (!canRtoVerify(row) && !canCheckerApprove(row) && !canReject(row) && !canEditLead() && !canDeleteLead()) {
             <span class="muted-act">—</span>
           }
         </div>
       </ng-template>
     </app-data-table>
 
-    <!-- Punch Lead Modal -->
+    <!-- Punch / Edit Lead Modal -->
     <app-modal
       [open]="createOpen()"
-      title="Punch New Lead"
+      [title]="editingLead() ? 'Edit Lead ' + editingLead()!.lead_code : 'Punch New Lead'"
       subtitle="Select Sales Owner and Lead City. Lead will be visible to reporting AM/RH and Location-mapped RTO → Checker."
       size="md"
       (closed)="createOpen.set(false)"
@@ -262,9 +282,9 @@ interface PendingOpsAction {
         [fields]="leadFields()"
         [initialValue]="leadInitial()"
         [submitting]="saving()"
-        submitLabel="Punch Lead"
+        [submitLabel]="editingLead() ? 'Update Lead' : 'Punch Lead'"
         (fieldChange)="onLeadFormFieldChange($event)"
-        (submitted)="createLead($event)"
+        (submitted)="saveLead($event)"
         (cancelled)="createOpen.set(false)"
       />
     </app-modal>
@@ -423,6 +443,7 @@ interface PendingOpsAction {
 export class LeadsComponent implements OnInit {
   private readonly api = inject(ApiService);
   readonly auth = inject(AuthService);
+  private readonly modal = inject(ModalService);
   private readonly toast = inject(ToastService);
 
   readonly leadForm = viewChild<GlobalFormComponent>('leadForm');
@@ -438,14 +459,17 @@ export class LeadsComponent implements OnInit {
 
   readonly loading = signal(false);
   readonly createOpen = signal(false);
+  readonly editingLead = signal<LeadRecord | null>(null);
   readonly leadInitial = signal<Record<string, unknown>>({});
   readonly saving = signal(false);
   readonly pendingOpsAction = signal<PendingOpsAction | null>(null);
 
   readonly canPunchLead = computed(() => {
     const u = this.auth.currentUser();
-    return Boolean(u && (u.isAdmin || u.team === 'Sales'));
+    return Boolean(u && this.auth.hasPermission('Lead', 'Create') && (u.isAdmin || u.team === 'Sales'));
   });
+  readonly canEditLead = computed(() => this.auth.hasPermission('Lead', 'Update'));
+  readonly canDeleteLead = computed(() => this.auth.hasPermission('Lead', 'Delete'));
 
   readonly columns: TableColumn[] = [
     { key: 'lead_code', label: 'Code', sortable: true },
@@ -478,11 +502,13 @@ export class LeadsComponent implements OnInit {
       key: 'ownerUserId',
       label: 'Sales Owner',
       type: 'select',
-      required: true,
+      required: !this.editingLead(),
+      disabled: () => Boolean(this.editingLead()),
       options: this.assignableSalesUsers().map((u) => ({
         label: `${u.name} (${u.roleName} · ${u.cityName || 'No City'})`,
         value: u.id,
       })),
+      hidden: () => Boolean(this.editingLead()),
     },
     {
       key: 'cityId',
@@ -616,6 +642,7 @@ export class LeadsComponent implements OnInit {
 
   canRtoVerify(lead: LeadRecord): boolean {
     if (lead.ops_status !== 'Pending RTO') return false;
+    if (!this.auth.hasPermission('Lead', 'Update')) return false;
     const u = this.auth.currentUser();
     if (!u) return false;
     if (u.isAdmin) return true;
@@ -625,6 +652,7 @@ export class LeadsComponent implements OnInit {
 
   canCheckerApprove(lead: LeadRecord): boolean {
     if (lead.ops_status !== 'Pending Checker') return false;
+    if (!this.auth.hasPermission('Lead', 'Update')) return false;
     const u = this.auth.currentUser();
     if (!u) return false;
     if (u.isAdmin) return true;
@@ -637,6 +665,7 @@ export class LeadsComponent implements OnInit {
   }
 
   openCreateLead(): void {
+    this.editingLead.set(null);
     const currentUser = this.auth.currentUser();
     const assignable = this.assignableSalesUsers();
     const defaultOwner =
@@ -651,8 +680,22 @@ export class LeadsComponent implements OnInit {
     this.createOpen.set(true);
   }
 
+  openEditLead(lead: LeadRecord): void {
+    this.editingLead.set(lead);
+    this.leadInitial.set({
+      customerName: lead.customer_name,
+      customerPhone: lead.customer_phone,
+      productName: lead.product_name,
+      amount: lead.amount,
+      stage: lead.stage,
+      ownerUserId: lead.owner_user_id,
+      cityId: lead.city_id,
+    });
+    this.createOpen.set(true);
+  }
+
   onLeadFormFieldChange(ev: FormFieldChangeEvent): void {
-    if (ev.key === 'ownerUserId') {
+    if (ev.key === 'ownerUserId' && !this.editingLead()) {
       const ownerId = Number(ev.value);
       const owner = this.assignableSalesUsers().find((u) => u.id === ownerId);
       if (owner?.cityId) {
@@ -661,18 +704,43 @@ export class LeadsComponent implements OnInit {
     }
   }
 
-  async createLead(val: Record<string, unknown>): Promise<void> {
+  async saveLead(val: Record<string, unknown>): Promise<void> {
     this.saving.set(true);
     try {
-      const res = await this.api.createLead(val);
-      this.toast.success('Lead Punched', res.message);
+      const editing = this.editingLead();
+      if (editing) {
+        const res = await this.api.updateLead(editing.id, val);
+        this.toast.success('Lead Updated', res.message);
+      } else {
+        const res = await this.api.createLead(val);
+        this.toast.success('Lead Punched', res.message);
+      }
       this.createOpen.set(false);
       await this.loadLeads();
     } catch (err: unknown) {
-      const msg = (err as { error?: { error?: string } })?.error?.error || 'Could not create lead.';
+      const msg = (err as { error?: { error?: string } })?.error?.error || 'Could not save lead.';
       this.toast.error('Failed', msg);
     } finally {
       this.saving.set(false);
+    }
+  }
+
+  async deleteLead(lead: LeadRecord): Promise<void> {
+    const confirmed = await this.modal.confirm({
+      title: `Delete Lead ${lead.lead_code}?`,
+      message: `This will permanently delete "${lead.customer_name}" (${lead.product_name}).`,
+      confirmText: 'Delete Lead',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
+
+    try {
+      const res = await this.api.deleteLead(lead.id);
+      this.toast.success('Lead Deleted', res.message);
+      await this.loadLeads();
+    } catch (err: unknown) {
+      const msg = (err as { error?: { error?: string } })?.error?.error || 'Delete failed.';
+      this.toast.error('Action Blocked', msg);
     }
   }
 

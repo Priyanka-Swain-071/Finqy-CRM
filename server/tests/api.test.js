@@ -485,3 +485,119 @@ test('9. B2B Lead Punch: TM punches Mumbai lead -> AM & RH see it, Location RTO 
   assert.equal(checkerApprove.status, 200);
   assert.equal(checkerApprove.data.lead.ops_status, 'Checker Approved');
 });
+
+test('10. Role JSON permissions (module -> actions) can be assigned and are enforced on API routes', async () => {
+  const admin = await login('admin@company.com');
+  const rolesRes = await api('GET', '/api/roles', null, admin.token);
+  assert.equal(rolesRes.status, 200);
+  assert.ok(Array.isArray(rolesRes.data.permissionCatalog));
+  assert.ok(rolesRes.data.permissionCatalog.some((m) => m.module === 'Lead'));
+
+  const tmRole = rolesRes.data.items.find((r) => r.name === 'TM');
+  assert.deepEqual(tmRole.permissions.Lead, ['Create', 'View']);
+
+  // Reject invalid module or invalid action
+  const badMod = await api(
+    'PATCH',
+    `/api/roles/${tmRole.id}/permissions`,
+    { permissions: { UnknownModule: ['View'] } },
+    admin.token
+  );
+  assert.equal(badMod.status, 400);
+
+  const badAct = await api(
+    'PATCH',
+    `/api/roles/${tmRole.id}/permissions`,
+    { permissions: { Lead: ['Publish'] } },
+    admin.token
+  );
+  assert.equal(badAct.status, 400);
+
+  // Create a custom role with explicit JSON permissions
+  const customRoleRes = await api(
+    'POST',
+    '/api/roles',
+    {
+      name: 'Lead Auditor',
+      team: 'Operation',
+      permissions: { Lead: ['View', 'Update', 'Delete'], Team: ['View'] },
+    },
+    admin.token
+  );
+  assert.equal(customRoleRes.status, 201);
+  assert.deepEqual(customRoleRes.data.role.permissions, {
+    Lead: ['View', 'Update', 'Delete'],
+    Team: ['View'],
+  });
+
+  // Initially TM1 has Lead:[Create,View] -> cannot DELETE lead or GET /api/users
+  const tm1Before = await login('tm1@company.com');
+  assert.deepEqual(tm1Before.user.permissions.Lead, ['Create', 'View']);
+  const deniedUsers = await api('GET', '/api/users', null, tm1Before.token);
+  assert.equal(deniedUsers.status, 403);
+
+  // Remove Lead:Create from TM -> POST /api/leads returns 403
+  const stripCreate = await api(
+    'PATCH',
+    `/api/roles/${tmRole.id}/permissions`,
+    { permissions: { Lead: ['View'], Team: ['View'] } },
+    admin.token
+  );
+  assert.equal(stripCreate.status, 200);
+
+  const blockedCreate = await api(
+    'POST',
+    '/api/leads',
+    { customerName: 'Blocked', customerPhone: '9800112233', productName: 'Loan', amount: 100000 },
+    tm1Before.token
+  );
+  assert.equal(blockedCreate.status, 403);
+
+  // Grant TM full Lead CRUD + Users:View
+  const grantFull = await api(
+    'PATCH',
+    `/api/roles/${tmRole.id}/permissions`,
+    {
+      permissions: {
+        Lead: ['Create', 'View', 'Update', 'Delete'],
+        Users: ['View'],
+        Team: ['View'],
+      },
+    },
+    admin.token
+  );
+  assert.equal(grantFull.status, 200);
+  assert.deepEqual(grantFull.data.role.permissions.Lead, ['Create', 'View', 'Update', 'Delete']);
+
+  const allowedUsers = await api('GET', '/api/users', null, tm1Before.token);
+  assert.equal(allowedUsers.status, 200);
+
+  const createdLead = await api(
+    'POST',
+    '/api/leads',
+    { customerName: 'Perm Test', customerPhone: '9800112244', productName: 'Auto Loan', amount: 250000 },
+    tm1Before.token
+  );
+  assert.equal(createdLead.status, 201);
+
+  const updatedLead = await api(
+    'PUT',
+    `/api/leads/${createdLead.data.leadId}`,
+    { customerName: 'Perm Test Updated', customerPhone: '9800112244', productName: 'Auto Loan', amount: 300000 },
+    tm1Before.token
+  );
+  assert.equal(updatedLead.status, 200);
+  assert.equal(updatedLead.data.lead.customer_name, 'Perm Test Updated');
+
+  const deletedLead = await api('DELETE', `/api/leads/${createdLead.data.leadId}`, null, tm1Before.token);
+  assert.equal(deletedLead.status, 200);
+
+  // Restore original TM permissions
+  const restored = await api(
+    'PATCH',
+    `/api/roles/${tmRole.id}/permissions`,
+    { permissions: { Lead: ['Create', 'View'], Team: ['View'], ActivationRequests: ['Create', 'View'] } },
+    admin.token
+  );
+  assert.equal(restored.status, 200);
+});

@@ -1,6 +1,6 @@
 const express = require('express');
 const { query, queryOne, execute } = require('../db');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, requirePermission } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/asyncHandler');
 const {
   lookupOperationUsersForSalesUser,
@@ -15,6 +15,7 @@ router.use(requireAuth);
 
 router.get(
   '/',
+  requirePermission('Lead', 'View'),
   asyncHandler(async (req, res) => {
     const leads = await getVisibleLeadsForUser(req.user);
 
@@ -83,6 +84,7 @@ router.get(
 
 router.get(
   '/visibility-lookup/:salesUserId',
+  requirePermission('Lead', 'View'),
   asyncHandler(async (req, res) => {
     const salesUserId = Number(req.params.salesUserId);
     const cityId = req.query.cityId ? Number(req.query.cityId) : null;
@@ -96,6 +98,7 @@ router.get(
 
 router.post(
   '/',
+  requirePermission('Lead', 'Create'),
   asyncHandler(async (req, res) => {
     const customerName = String(req.body?.customerName || '').trim();
     const customerPhone = String(req.body?.customerPhone || '').trim();
@@ -164,8 +167,91 @@ router.post(
   })
 );
 
+router.put(
+  '/:id',
+  requirePermission('Lead', 'Update'),
+  asyncHandler(async (req, res) => {
+    const leadId = Number(req.params.id);
+    const lead = await getLeadWithContext(leadId);
+    if (!lead) {
+      return res.status(404).json({ error: 'Lead not found.' });
+    }
+
+    if (!req.user.isAdmin) {
+      if (req.user.team === 'Sales') {
+        const downline = await getDownlineUserIds(req.user.id, true);
+        if (!downline.has(lead.owner_user_id)) {
+          return res.status(403).json({ error: 'Forbidden: Lead is outside your reporting downline.' });
+        }
+      } else if (req.user.team === 'Operation') {
+        if (!req.user.locationId || req.user.locationId !== lead.location_id) {
+          return res.status(403).json({ error: 'Forbidden: Lead is outside your assigned location.' });
+        }
+      }
+    }
+
+    const customerName = String(req.body?.customerName ?? lead.customer_name).trim();
+    const customerPhone = String(req.body?.customerPhone ?? lead.customer_phone).trim();
+    const productName = String(req.body?.productName ?? lead.product_name).trim();
+    const amount = req.body?.amount !== undefined ? Number(req.body.amount) : Number(lead.amount);
+    const stage = String(req.body?.stage ?? lead.stage).trim();
+    const nextCityId = req.body?.cityId ? Number(req.body.cityId) : lead.city_id;
+
+    if (!customerName || !customerPhone || !productName) {
+      return res.status(400).json({ error: 'Customer name, phone, and product are required.' });
+    }
+    if (nextCityId) {
+      const city = await queryOne('SELECT id, is_active FROM cities WHERE id = ?', [nextCityId]);
+      if (!city) return res.status(400).json({ error: 'Selected lead city does not exist.' });
+      if (!city.is_active) return res.status(400).json({ error: 'Selected lead city is inactive.' });
+    }
+
+    await execute(
+      `UPDATE leads
+       SET customer_name = ?, customer_phone = ?, product_name = ?, amount = ?, stage = ?, city_id = ?
+       WHERE id = ?`,
+      [customerName, customerPhone, productName, amount, stage, nextCityId, leadId]
+    );
+
+    const updated = await getLeadWithContext(leadId);
+    res.json({
+      message: `Lead ${lead.lead_code} updated.`,
+      lead: updated,
+    });
+  })
+);
+
+router.delete(
+  '/:id',
+  requirePermission('Lead', 'Delete'),
+  asyncHandler(async (req, res) => {
+    const leadId = Number(req.params.id);
+    const lead = await getLeadWithContext(leadId);
+    if (!lead) {
+      return res.status(404).json({ error: 'Lead not found.' });
+    }
+
+    if (!req.user.isAdmin) {
+      if (req.user.team === 'Sales') {
+        const downline = await getDownlineUserIds(req.user.id, true);
+        if (!downline.has(lead.owner_user_id)) {
+          return res.status(403).json({ error: 'Forbidden: Lead is outside your reporting downline.' });
+        }
+      } else if (req.user.team === 'Operation') {
+        if (!req.user.locationId || req.user.locationId !== lead.location_id) {
+          return res.status(403).json({ error: 'Forbidden: Lead is outside your assigned location.' });
+        }
+      }
+    }
+
+    await execute('DELETE FROM leads WHERE id = ?', [leadId]);
+    res.json({ message: `Lead ${lead.lead_code} deleted.` });
+  })
+);
+
 router.patch(
   '/:id/ops-action',
+  requirePermission('Lead', 'Update'),
   asyncHandler(async (req, res) => {
     const leadId = Number(req.params.id);
     const action = String(req.body?.action || '').trim();

@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, adminGuard } from './core/guards/auth.guard';
+import { authGuard, permissionGuard } from './core/guards/auth.guard';
 import { ShellComponent } from './layout/shell.component';
 import { LoginComponent } from './features/login/login.component';
 import { DashboardComponent } from './features/dashboard/dashboard.component';
@@ -20,13 +20,17 @@ export const routes: Routes = [
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
       { path: 'dashboard', component: DashboardComponent },
-      { path: 'users', component: UsersComponent, canActivate: [adminGuard] },
-      { path: 'locations', component: LocationsComponent, canActivate: [adminGuard] },
-      { path: 'roles', component: RolesComponent, canActivate: [adminGuard] },
-      { path: 'my-team', component: MyTeamComponent },
-      { path: 'my-team/:id', component: MyTeamComponent },
-      { path: 'leads', component: LeadsComponent },
-      { path: 'activation-requests', component: ActivationRequestsComponent },
+      { path: 'users', component: UsersComponent, canActivate: [permissionGuard('Users', 'View')] },
+      { path: 'locations', component: LocationsComponent, canActivate: [permissionGuard('Locations', 'View')] },
+      { path: 'roles', component: RolesComponent, canActivate: [permissionGuard('Roles', 'View')] },
+      { path: 'my-team', component: MyTeamComponent, canActivate: [permissionGuard('Team', 'View')] },
+      { path: 'my-team/:id', component: MyTeamComponent, canActivate: [permissionGuard('Team', 'View')] },
+      { path: 'leads', component: LeadsComponent, canActivate: [permissionGuard('Lead', 'View')] },
+      {
+        path: 'activation-requests',
+        component: ActivationRequestsComponent,
+        canActivate: [permissionGuard('ActivationRequests', 'View')],
+      },
       { path: 'api-docs', component: ApiDocsComponent },
     ],
   },

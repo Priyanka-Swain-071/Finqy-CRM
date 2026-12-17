@@ -1,8 +1,14 @@
 const express = require('express');
 const { query, queryOne, execute, withTransaction } = require('../db');
-const { requireAuth, requireAdmin } = require('../middleware/auth');
+const { requireAuth, requirePermission } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/asyncHandler');
 const { recomputeRoleLevels, wouldCreateRoleCycle } = require('../services/hierarchy');
+const {
+  PERMISSION_CATALOG,
+  parsePermissions,
+  validateAndNormalizePermissions,
+  getDefaultPermissionsForRole,
+} = require('../services/permissions');
 
 const router = express.Router();
 
@@ -17,6 +23,7 @@ function formatRoleRow(r) {
     isAdmin: Boolean(r.is_admin),
     isHr: Boolean(r.is_hr),
     isActive: Boolean(r.is_active),
+    permissions: parsePermissions(r.permissions),
     userCount: Number(r.user_count || 0),
     createdAt: r.created_at,
   };
@@ -103,7 +110,14 @@ router.get(
   '/',
   asyncHandler(async (req, res) => {
     const items = await getAllRolesFormatted();
-    res.json({ items });
+    res.json({ items, permissionCatalog: PERMISSION_CATALOG });
+  })
+);
+
+router.get(
+  '/permission-catalog',
+  asyncHandler(async (req, res) => {
+    res.json({ catalog: PERMISSION_CATALOG });
   })
 );
 
@@ -122,13 +136,13 @@ router.get(
       }
     }
 
-    res.json({ roots, flat: roles });
+    res.json({ roots, flat: roles, permissionCatalog: PERMISSION_CATALOG });
   })
 );
 
 router.post(
   '/',
-  requireAdmin,
+  requirePermission('Roles', 'Create'),
   asyncHandler(async (req, res) => {
     const name = String(req.body?.name || '').trim();
     const team = String(req.body?.team || '').trim();
@@ -145,6 +159,15 @@ router.post(
       return res.status(400).json({ error: 'Team must be Sales, Operation, or System.' });
     }
 
+    let nextPermissions;
+    if (req.body?.permissions !== undefined) {
+      const permCheck = validateAndNormalizePermissions(req.body.permissions);
+      if (permCheck.error) return res.status(400).json({ error: permCheck.error });
+      nextPermissions = permCheck.permissions;
+    } else {
+      nextPermissions = getDefaultPermissionsForRole({ team, isAdmin, isHr });
+    }
+
     const dup = await queryOne('SELECT id FROM roles WHERE LOWER(name) = LOWER(?)', [name]);
     if (dup) return res.status(409).json({ error: `Role "${name}" already exists.` });
 
@@ -155,9 +178,9 @@ router.post(
 
     const txResult = await withTransaction(async (conn) => {
       const insertRes = await execute(
-        `INSERT INTO roles (name, team, reports_to_role_id, level, is_admin, is_hr, is_active)
-         VALUES (?, ?, ?, 1, ?, ?, 1)`,
-        [name, team, reportsToRoleId, isAdmin, isHr],
+        `INSERT INTO roles (name, team, reports_to_role_id, level, is_admin, is_hr, is_active, permissions)
+         VALUES (?, ?, ?, 1, ?, ?, 1, ?)`,
+        [name, team, reportsToRoleId, isAdmin, isHr, JSON.stringify(nextPermissions)],
         conn
       );
       const newRoleId = insertRes.insertId;
@@ -220,7 +243,7 @@ router.post(
 
 router.put(
   '/:id',
-  requireAdmin,
+  requirePermission('Roles', 'Update'),
   asyncHandler(async (req, res) => {
     const roleId = Number(req.params.id);
     const existing = await queryOne('SELECT * FROM roles WHERE id = ?', [roleId]);
@@ -236,6 +259,13 @@ router.put(
     if (!name) return res.status(400).json({ error: 'Role name is required.' });
     if (!['Sales', 'Operation', 'System'].includes(team)) {
       return res.status(400).json({ error: 'Team must be Sales, Operation, or System.' });
+    }
+
+    let nextPermissions = parsePermissions(existing.permissions);
+    if (req.body?.permissions !== undefined) {
+      const permCheck = validateAndNormalizePermissions(req.body.permissions);
+      if (permCheck.error) return res.status(400).json({ error: permCheck.error });
+      nextPermissions = permCheck.permissions;
     }
 
     const dup = await queryOne('SELECT id FROM roles WHERE LOWER(name) = LOWER(?) AND id != ?', [name, roleId]);
@@ -307,9 +337,9 @@ router.put(
 
       await execute(
         `UPDATE roles
-         SET name = ?, team = ?, reports_to_role_id = ?, is_admin = ?, is_hr = ?, updated_at = NOW()
+         SET name = ?, team = ?, reports_to_role_id = ?, is_admin = ?, is_hr = ?, permissions = ?, updated_at = NOW()
          WHERE id = ?`,
-        [name, team, reportsToRoleId, isAdmin, isHr, roleId],
+        [name, team, reportsToRoleId, isAdmin, isHr, JSON.stringify(nextPermissions), roleId],
         conn
       );
 
@@ -335,8 +365,36 @@ router.put(
 );
 
 router.patch(
+  '/:id/permissions',
+  requirePermission('Roles', 'Update'),
+  asyncHandler(async (req, res) => {
+    const roleId = Number(req.params.id);
+    const existing = await queryOne('SELECT * FROM roles WHERE id = ?', [roleId]);
+    if (!existing) return res.status(404).json({ error: 'Role not found.' });
+
+    const permCheck = validateAndNormalizePermissions(req.body?.permissions);
+    if (permCheck.error) {
+      return res.status(400).json({ error: permCheck.error });
+    }
+
+    await execute('UPDATE roles SET permissions = ?, updated_at = NOW() WHERE id = ?', [
+      JSON.stringify(permCheck.permissions),
+      roleId,
+    ]);
+
+    const roles = await getAllRolesFormatted();
+    const updated = roles.find((r) => r.id === roleId);
+    res.json({
+      message: `Permissions updated for role "${existing.name}".`,
+      role: updated,
+      roles,
+    });
+  })
+);
+
+router.patch(
   '/:id/status',
-  requireAdmin,
+  requirePermission('Roles', 'Update'),
   asyncHandler(async (req, res) => {
     const roleId = Number(req.params.id);
     const existing = await queryOne('SELECT * FROM roles WHERE id = ?', [roleId]);

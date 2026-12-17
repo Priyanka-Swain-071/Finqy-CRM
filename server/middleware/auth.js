@@ -1,6 +1,7 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { queryOne } = require('../db');
+const { parsePermissions, hasPermission } = require('../services/permissions');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'admin-panel-angular19-dev-secret-2026';
 const JWT_EXPIRES_IN = '12h';
@@ -22,7 +23,7 @@ async function loadAuthenticatedUser(userId) {
     `SELECT u.id, u.name, u.email, u.phone, u.role_id, u.reporting_to_id,
             u.city_id, u.location_id, u.is_active,
             r.name AS role_name, r.team AS role_team, r.level AS role_level,
-            r.is_admin, r.is_hr, r.reports_to_role_id,
+            r.is_admin, r.is_hr, r.reports_to_role_id, r.permissions AS role_permissions,
             c.name AS city_name, l.name AS location_name,
             m.name AS reporting_to_name
      FROM users u
@@ -54,6 +55,7 @@ async function loadAuthenticatedUser(userId) {
     isActive: Boolean(row.is_active),
     isAdmin: Boolean(row.is_admin),
     isHr: Boolean(row.is_hr),
+    permissions: parsePermissions(row.role_permissions),
   };
 }
 
@@ -103,6 +105,17 @@ function requireHr(req, res, next) {
   next();
 }
 
+function requirePermission(moduleName, actionName) {
+  return (req, res, next) => {
+    if (!hasPermission(req.user, moduleName, actionName)) {
+      return res.status(403).json({
+        error: `Forbidden: Your role "${req.user?.roleName || 'Unknown'}" does not have "${moduleName}:${actionName}" permission.`,
+      });
+    }
+    next();
+  };
+}
+
 module.exports = {
   hashPassword,
   verifyPassword,
@@ -111,4 +124,5 @@ module.exports = {
   requireAuth,
   requireAdmin,
   requireHr,
+  requirePermission,
 };

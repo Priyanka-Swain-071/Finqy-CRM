@@ -2,7 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { AuthUser, DemoAccount } from '../models/types';
+import { AuthUser, DemoAccount, PermissionAction } from '../models/types';
 
 const TOKEN_KEY = 'nexus_admin_token';
 const USER_KEY = 'nexus_admin_user';
@@ -21,6 +21,22 @@ export class AuthService {
   readonly isLoggedIn = computed(() => Boolean(this._token() && this._user()));
   readonly isAdmin = computed(() => Boolean(this._user()?.isAdmin));
   readonly isHr = computed(() => Boolean(this._user()?.isHr));
+
+  hasPermission(moduleName: string, action: PermissionAction): boolean {
+    const user = this._user();
+    if (!user) return false;
+    if (user.isAdmin) return true;
+    const actions = user.permissions?.[moduleName];
+    return Array.isArray(actions) && actions.includes(action);
+  }
+
+  canAccessModule(moduleName: string): boolean {
+    const user = this._user();
+    if (!user) return false;
+    if (user.isAdmin) return true;
+    const actions = user.permissions?.[moduleName];
+    return Array.isArray(actions) && actions.length > 0;
+  }
 
   private loadStoredUser(): AuthUser | null {
     try {

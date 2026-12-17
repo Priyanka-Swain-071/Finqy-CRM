@@ -1,4 +1,5 @@
 import { ValidatorFn } from '@angular/forms';
+import { PermissionCatalogItem } from '../../../core/models/types';
 
 export type GlobalFieldType =
   | 'text'
@@ -8,6 +9,7 @@ export type GlobalFieldType =
   | 'number'
   | 'select'
   | 'multiselect'
+  | 'permissions'
   | 'textarea'
   | 'toggle'
   | 'date';
@@ -32,6 +34,7 @@ export interface GlobalFormField {
   patternMessage?: string;
   validators?: ValidatorFn[];
   options?: SelectOption[];
+  permissionModules?: PermissionCatalogItem[];
   emptyOptionLabel?: string;
   colSpan?: 1 | 2;
   rows?: number;

@@ -1,5 +1,15 @@
 export type TeamType = 'Sales' | 'Operation' | 'System';
 
+export type PermissionAction = 'Create' | 'View' | 'Update' | 'Delete';
+export type RolePermissions = Record<string, PermissionAction[]>;
+
+export interface PermissionCatalogItem {
+  module: string;
+  label: string;
+  description?: string;
+  actions: PermissionAction[];
+}
+
 export interface AuthUser {
   id: number;
   name: string;
@@ -19,6 +29,7 @@ export interface AuthUser {
   isActive: boolean;
   isAdmin: boolean;
   isHr: boolean;
+  permissions?: RolePermissions;
 }
 
 export interface DemoAccount {
@@ -91,6 +102,7 @@ export interface RoleRecord {
   isAdmin: boolean;
   isHr: boolean;
   isActive: boolean;
+  permissions: RolePermissions;
   userCount: number;
   createdAt?: string;
 }

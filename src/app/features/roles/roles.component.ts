@@ -2,8 +2,14 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/services/api.service';
+import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
-import { RoleRecord, RoleTreeNode } from '../../core/models/types';
+import {
+  PermissionCatalogItem,
+  RolePermissions,
+  RoleRecord,
+  RoleTreeNode,
+} from '../../core/models/types';
 import { DataTableComponent } from '../../shared/components/data-table/data-table.component';
 import { TableCellDirective, TableColumn } from '../../shared/components/data-table/data-table.types';
 import { GlobalFormComponent } from '../../shared/components/global-form/global-form.component';
@@ -102,7 +108,7 @@ interface ReassignConflict {
                 }
               </div>
               <div class="node-meta">
-                Reports to: {{ node.reportsToRoleName || 'None (Top)' }} · {{ node.userCount }} user(s)
+                Reports to: {{ node.reportsToRoleName || 'None (Top)' }} · {{ node.userCount }} user(s) · {{ permissionSummaryCount(node.permissions) }} permission(s)
               </div>
             </div>
           </div>
@@ -157,6 +163,18 @@ interface ReassignConflict {
           <span>{{ row.reportsToRoleName || 'None (Top)' }}</span>
         </ng-template>
 
+        <ng-template appTableCell="permissions" let-row="row">
+          <div class="perm-pills">
+            @for (entry of permissionEntries(row.permissions); track entry.module) {
+              <span class="perm-pill">
+                <strong>{{ entry.module }}:</strong> {{ entry.shortActions }}
+              </span>
+            } @empty {
+              <span class="muted-perm">None</span>
+            }
+          </div>
+        </ng-template>
+
         <ng-template appTableCell="isActive" let-row="row">
           <app-status-badge
             [label]="row.isActive ? 'Active' : 'Inactive'"
@@ -166,6 +184,9 @@ interface ReassignConflict {
 
         <ng-template appTableCell="actions" let-row="row">
           <div class="actions-cell">
+            <button type="button" class="btn btn-secondary btn-xs" (click)="openPermissions(row)">
+              <app-icon name="shield-check" [size]="13" /> Permissions
+            </button>
             <button type="button" class="btn btn-secondary btn-xs" (click)="openEdit(row)">
               <app-icon name="edit" [size]="13" /> Edit
             </button>
@@ -199,6 +220,26 @@ interface ReassignConflict {
         (submitted)="saveRole($event)"
         (cancelled)="formOpen.set(false)"
       />
+    </app-modal>
+
+    <!-- Assign Role Permissions Modal -->
+    <app-modal
+      [open]="!!permModalRole()"
+      [title]="'Assign Permissions: ' + (permModalRole()?.name || '')"
+      subtitle="Stored as JSON with module as key and actions (Create, View, Update, Delete) as value."
+      size="lg"
+      (closed)="permModalRole.set(null)"
+    >
+      @if (permModalRole(); as pRole) {
+        <app-global-form
+          [fields]="permOnlyFields()"
+          [initialValue]="{ permissions: pRole.permissions || {} }"
+          [submitting]="saving()"
+          submitLabel="Save Permissions"
+          (submitted)="saveRolePermissions($event)"
+          (cancelled)="permModalRole.set(null)"
+        />
+      }
     </app-modal>
 
     <!-- Reporting Manager Reassignment Modal -->
@@ -349,6 +390,26 @@ interface ReassignConflict {
       gap: 6px;
     }
 
+    .perm-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .perm-pill {
+      font-size: 0.72rem;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      white-space: nowrap;
+      strong { color: var(--primary); }
+    }
+    .muted-perm {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+    }
+
     .reassign-alert {
       padding: 12px 14px;
       background: var(--warning-soft);
@@ -394,16 +455,19 @@ interface ReassignConflict {
 })
 export class RolesComponent implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
 
   readonly roles = signal<RoleRecord[]>([]);
   readonly treeRoots = signal<RoleTreeNode[]>([]);
+  readonly permissionCatalog = signal<PermissionCatalogItem[]>([]);
   readonly loading = signal(false);
   readonly saving = signal(false);
 
   readonly formOpen = signal(false);
   readonly editingRole = signal<RoleRecord | null>(null);
   readonly formInitial = signal<Record<string, unknown>>({});
+  readonly permModalRole = signal<RoleRecord | null>(null);
 
   readonly reassignConflict = signal<ReassignConflict | null>(null);
   readonly reassignMap = signal<Record<number, number>>({});
@@ -413,10 +477,21 @@ export class RolesComponent implements OnInit {
     { key: 'team', label: 'Team', sortable: true },
     { key: 'level', label: 'Level', sortable: true },
     { key: 'reportsToRoleName', label: 'Reports To' },
+    { key: 'permissions', label: 'Permissions (JSON)' },
     { key: 'userCount', label: 'Users' },
     { key: 'isActive', label: 'Status' },
     { key: 'actions', label: 'Actions', align: 'right' },
   ];
+
+  readonly permOnlyFields = computed<GlobalFormField[]>(() => [
+    {
+      key: 'permissions',
+      label: 'Module & Action Permissions',
+      type: 'permissions',
+      colSpan: 2,
+      permissionModules: this.permissionCatalog(),
+    },
+  ]);
 
   readonly formFields = computed<GlobalFormField[]>(() => {
     const editingId = this.editingRole()?.id;
@@ -476,6 +551,14 @@ export class RolesComponent implements OnInit {
         type: 'toggle',
         hint: 'Allow users with this role to approve/reject portal activation requests.',
       },
+      {
+        key: 'permissions',
+        label: 'Module & Action Permissions',
+        type: 'permissions',
+        colSpan: 2,
+        permissionModules: this.permissionCatalog(),
+        hint: 'Stored as JSON mapping each module key (e.g. Lead) to allowed actions (Create, View, Update, Delete).',
+      },
     ];
   });
 
@@ -489,6 +572,9 @@ export class RolesComponent implements OnInit {
       const res = await this.api.getRolesTree();
       this.treeRoots.set(res.roots);
       this.roles.set(res.flat);
+      if (res.permissionCatalog) {
+        this.permissionCatalog.set(res.permissionCatalog);
+      }
     } finally {
       this.loading.set(false);
     }
@@ -502,6 +588,7 @@ export class RolesComponent implements OnInit {
       reparentChildRoleIds: [],
       isAdmin: false,
       isHr: false,
+      permissions: { Lead: ['View', 'Update'], Team: ['View'], ActivationRequests: ['View'] },
     });
     this.formOpen.set(true);
   }
@@ -514,8 +601,49 @@ export class RolesComponent implements OnInit {
       reportsToRoleId: role.reportsToRoleId,
       isAdmin: role.isAdmin,
       isHr: role.isHr,
+      permissions: role.permissions || {},
     });
     this.formOpen.set(true);
+  }
+
+  openPermissions(role: RoleRecord): void {
+    this.permModalRole.set(role);
+  }
+
+  async saveRolePermissions(val: Record<string, unknown>): Promise<void> {
+    const role = this.permModalRole();
+    if (!role) return;
+    this.saving.set(true);
+    try {
+      const perms = (val['permissions'] || {}) as RolePermissions;
+      const res = await this.api.updateRolePermissions(role.id, perms);
+      this.toast.success('Permissions Saved', res.message);
+      this.permModalRole.set(null);
+      await this.loadRoles();
+      if (this.auth.currentUser()?.roleId === role.id) {
+        await this.auth.refreshMe();
+      }
+    } catch (err: unknown) {
+      const msg = (err as { error?: { error?: string } })?.error?.error || 'Could not update permissions.';
+      this.toast.error('Permission Error', msg);
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  permissionEntries(perms?: RolePermissions): Array<{ module: string; shortActions: string }> {
+    if (!perms) return [];
+    return Object.entries(perms)
+      .filter(([, acts]) => Array.isArray(acts) && acts.length > 0)
+      .map(([module, acts]) => ({
+        module,
+        shortActions: acts.map((a) => a[0]).join('·'),
+      }));
+  }
+
+  permissionSummaryCount(perms?: RolePermissions): number {
+    if (!perms) return 0;
+    return Object.values(perms).reduce((sum, arr) => sum + (Array.isArray(arr) ? arr.length : 0), 0);
   }
 
   async saveRole(payload: Record<string, unknown>, reassignments?: Record<number, number>): Promise<void> {
@@ -532,6 +660,9 @@ export class RolesComponent implements OnInit {
       this.formOpen.set(false);
       this.reassignConflict.set(null);
       await this.loadRoles();
+      if (editing && this.auth.currentUser()?.roleId === editing.id) {
+        await this.auth.refreshMe();
+      }
     } catch (err: unknown) {
       const body = (err as {
         error?: {
