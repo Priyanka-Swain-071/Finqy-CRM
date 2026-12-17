@@ -80,7 +80,7 @@ export class LocationsComponent implements OnInit {
 
   readonly modalSubtitle = computed(() => {
     if (this.activeTab() === 'cities') {
-      return 'City name must be unique within its state, and linking a location is mandatory.';
+      return 'City name must be unique within its state and linked to a location.';
     }
     if (this.activeTab() === 'locations') {
       return 'Location name must be unique and groups one or more cities for operations visibility.';
@@ -134,7 +134,7 @@ export class LocationsComponent implements OnInit {
       },
       {
         key: 'locationId',
-        label: 'Location (Mandatory)',
+        label: 'Location',
         type: 'select',
         required: true,
         options: this.locations()

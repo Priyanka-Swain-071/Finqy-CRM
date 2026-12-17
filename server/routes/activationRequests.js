@@ -282,7 +282,7 @@ router.post(
       return res.status(400).json({ error: 'Decision must be either Approved or Rejected.' });
     }
     if (decision === 'Rejected' && !remark) {
-      return res.status(400).json({ error: 'A remark is mandatory when rejecting a request.' });
+      return res.status(400).json({ error: 'A remark is required when rejecting a request.' });
     }
 
     const existing = await queryOne('SELECT * FROM portal_activation_requests WHERE id = ?', [requestId]);

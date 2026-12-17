@@ -14,7 +14,7 @@ export class ApiDocsComponent {
   readonly tables = [
     {
       name: 'states, locations, cities',
-      summary: 'Unique state names, unique location hubs, and cities unique per state with mandatory location_id FK.',
+      summary: 'Unique state names, unique location hubs, and cities unique per state linked via location_id FK.',
       columns: 'states(id, name, code, is_active) · locations(id, name, is_active) · cities(id, name, state_id, location_id, is_active)',
     },
     {
@@ -53,7 +53,7 @@ export class ApiDocsComponent {
     { method: 'GET', path: '/api/leads/visibility-lookup/:salesUserId', auth: 'Auth', desc: 'Reusable Sales user -> City -> Location -> Operation users lookup.' },
     { method: 'POST', path: '/api/activation-requests', auth: 'Manager', desc: 'Raises request for inactive downline user; blocks duplicate Pending; notifies HR.' },
     { method: 'GET', path: '/api/activation-requests/hr-queue', auth: 'HR Only', desc: 'HR queue with filters for status, team, and date range.' },
-    { method: 'POST', path: '/api/activation-requests/:id/decide', auth: 'HR Only', desc: 'Approve or Reject (remark mandatory on reject), activates user on approval, logs audit entry, notifies manager.' },
+    { method: 'POST', path: '/api/activation-requests/:id/decide', auth: 'HR Only', desc: 'Approve or Reject (remark required on reject), activates user on approval, logs audit entry, notifies manager.' },
   ];
 }
 

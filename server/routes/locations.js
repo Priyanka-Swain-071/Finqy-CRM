@@ -257,7 +257,7 @@ router.post(
 
     if (!name) return res.status(400).json({ error: 'City name is required.' });
     if (!stateId) return res.status(400).json({ error: 'State is required.' });
-    if (!locationId) return res.status(400).json({ error: 'Location is mandatory for every city.' });
+    if (!locationId) return res.status(400).json({ error: 'Location is required for every city.' });
 
     const state = await queryOne('SELECT id, name FROM states WHERE id = ?', [stateId]);
     if (!state) return res.status(400).json({ error: 'Selected state does not exist.' });
@@ -302,7 +302,7 @@ router.put(
 
     if (!name) return res.status(400).json({ error: 'City name is required.' });
     if (!stateId) return res.status(400).json({ error: 'State is required.' });
-    if (!locationId) return res.status(400).json({ error: 'Location is mandatory for every city.' });
+    if (!locationId) return res.status(400).json({ error: 'Location is required for every city.' });
 
     const state = await queryOne('SELECT id, name FROM states WHERE id = ?', [stateId]);
     if (!state) return res.status(400).json({ error: 'Selected state does not exist.' });

@@ -138,7 +138,7 @@ export class ActivationRequestsComponent implements OnInit {
   readonly decisionFields = computed<GlobalFormField[]>(() => [
     {
       key: 'remark',
-      label: this.decisionType() === 'Rejected' ? 'Rejection Remark (Mandatory)' : 'Approval Remark (Optional)',
+      label: this.decisionType() === 'Rejected' ? 'Rejection Remark' : 'Approval Remark (Optional)',
       type: 'textarea',
       required: this.decisionType() === 'Rejected',
       colSpan: 2,

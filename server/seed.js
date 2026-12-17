@@ -43,7 +43,7 @@ async function seedDatabase() {
       )
     ).insertId;
 
-    // 3. Seed Cities (each linked to state and mandatory location)
+    // 3. Seed Cities (each linked to state and location)
     const mumbaiId = (await execute('INSERT INTO cities (name, state_id, location_id, is_active) VALUES (?, ?, ?, 1)', ['Mumbai', mhId, loc1Id], conn)).insertId;
     const puneId = (await execute('INSERT INTO cities (name, state_id, location_id, is_active) VALUES (?, ?, ?, 1)', ['Pune', mhId, loc1Id], conn)).insertId;
     await execute('INSERT INTO cities (name, state_id, location_id, is_active) VALUES (?, ?, ?, 1)', ['Thane', mhId, loc1Id], conn);
