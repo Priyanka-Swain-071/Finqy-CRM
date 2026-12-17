@@ -115,11 +115,25 @@ export class RolesComponent implements OnInit {
     return result;
   }
 
+  private getAncestorIds(roleId: number): Set<number> {
+    const parentMap = new Map<number, number | null>(
+      this.roles().map((r) => [r.id, r.reportsToRoleId])
+    );
+    const result = new Set<number>();
+    let curr = parentMap.get(roleId) || null;
+    while (curr && !result.has(curr)) {
+      result.add(curr);
+      curr = parentMap.get(curr) || null;
+    }
+    return result;
+  }
+
   readonly formFields = computed<GlobalFormField[]>(() => {
     const editingId = this.editingRole()?.id;
     const descendants = editingId ? this.getDescendantIds(editingId) : new Set<number>();
+    const ancestors = editingId ? this.getAncestorIds(editingId) : new Set<number>();
     const parentCandidates = this.roles().filter((r) => r.id !== editingId && !descendants.has(r.id));
-    const childCandidates = this.roles().filter((r) => r.id !== editingId);
+    const childCandidates = this.roles().filter((r) => r.id !== editingId && !ancestors.has(r.id));
 
     return [
       {
@@ -324,6 +338,12 @@ export class RolesComponent implements OnInit {
 
   setReassignment(userId: number, managerId: string): void {
     this.reassignMap.update((prev) => ({ ...prev, [userId]: Number(managerId) }));
+  }
+
+  allReassignmentsSelected(conflict: ReassignConflict): boolean {
+    if (conflict.candidateManagers.length === 0) return false;
+    const map = this.reassignMap();
+    return conflict.affectedUsers.every((u) => Boolean(map[u.id]));
   }
 
   async confirmReassignments(): Promise<void> {

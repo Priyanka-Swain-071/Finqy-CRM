@@ -694,3 +694,50 @@ test('11. Reporting strictly follows hierarchy table, single BH enforced, duplic
   assert.ok(dash.data.charts.last30DaysSummary.newUsers30d >= 1);
   assert.ok(dash.data.charts.usersByTeam.length >= 3);
 });
+
+test('12. Role parent change blocks when no parent-role users exist, prevents cycles, and forces reassignment on reparent', async () => {
+  const admin = await login('admin@company.com');
+  const roles = (await api('GET', '/api/roles', null, admin.token)).data.items;
+  const pdd = roles.find((r) => r.name === 'PDD');
+  const bh = roles.find((r) => r.name === 'BH');
+  const rto = roles.find((r) => r.name === 'RTO');
+
+  // Cannot create a role reporting to PDD while reparenting BH (PDD's ancestor) -> cycle 400
+  const cycleAttempt = await api(
+    'POST',
+    '/api/roles',
+    { name: 'Cycle Test Role', team: 'Operation', reportsToRoleId: pdd.id, reparentChildRoleIds: [bh.id] },
+    admin.token
+  );
+  assert.equal(cycleAttempt.status, 400);
+
+  // Create an empty intermediate role under BH with 0 users
+  const emptyRoleRes = await api(
+    'POST',
+    '/api/roles',
+    { name: 'Ops Lead', team: 'Operation', reportsToRoleId: bh.id },
+    admin.token
+  );
+  assert.equal(emptyRoleRes.status, 201);
+  const opsLead = emptyRoleRes.data.role;
+
+  // Trying to move PDD (which has users) under Ops Lead (0 users) is blocked with NO_PARENT_MANAGERS
+  const blockedMove = await api(
+    'PUT',
+    `/api/roles/${pdd.id}`,
+    { name: 'PDD', team: 'Operation', reportsToRoleId: opsLead.id },
+    admin.token
+  );
+  assert.equal(blockedMove.status, 409);
+  assert.equal(blockedMove.data.code, 'NO_PARENT_MANAGERS');
+
+  // Trying to reparent RTO under Ops Lead via PUT /api/roles/:id (0 users) is also blocked with NO_PARENT_MANAGERS
+  const blockedReparent = await api(
+    'PUT',
+    `/api/roles/${opsLead.id}`,
+    { name: 'Ops Lead', team: 'Operation', reportsToRoleId: bh.id, reparentChildRoleIds: [rto.id] },
+    admin.token
+  );
+  assert.equal(blockedReparent.status, 409);
+  assert.equal(blockedReparent.data.code, 'NO_PARENT_MANAGERS');
+});

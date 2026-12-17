@@ -261,6 +261,7 @@ export class UsersComponent implements OnInit {
     this.managerOptions.set([]);
     this.formInitial.set({ isActive: true });
     this.formOpen.set(true);
+    void this.loadMasters();
   }
 
   async openEdit(user: UserRecord): Promise<void> {
@@ -295,6 +296,7 @@ export class UsersComponent implements OnInit {
       const form = this.userForm();
       if (form) {
         if (prevRole?.reportsToRoleId !== nextRole?.reportsToRoleId) {
+          this.managerOptions.set([]);
           form.setFieldValue('reportingToId', null);
         }
         if (nextRole?.team !== 'Sales') {
@@ -342,7 +344,13 @@ export class UsersComponent implements OnInit {
     } catch (err: unknown) {
       const httpErr = err as { status?: number; error?: { error?: string } };
       const msg = httpErr?.error?.error || 'Could not save user.';
-      this.toast.error(httpErr?.status === 409 ? 'Duplicate Email / Mobile' : 'Validation Error', msg);
+      const title =
+        httpErr?.status === 409
+          ? msg.toLowerCase().includes('only one user')
+            ? 'Single-User Role Limit'
+            : 'Duplicate Email / Mobile'
+          : 'Validation Error';
+      this.toast.error(title, msg);
     } finally {
       this.saving.set(false);
     }

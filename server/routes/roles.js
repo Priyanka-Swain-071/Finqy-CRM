@@ -91,10 +91,15 @@ async function applyManagerReassignments(affectedUsers, newParentRoleId, reassig
       };
     }
 
-    const mgr = await queryOne('SELECT id, role_id FROM users WHERE id = ?', [assignedManagerId], conn);
+    const mgr = await queryOne('SELECT id, role_id, is_active FROM users WHERE id = ?', [assignedManagerId], conn);
     if (!mgr || mgr.role_id !== newParentRoleId) {
       return {
         error: `Invalid manager reassignment for "${user.name}". Manager must hold the new parent role.`,
+      };
+    }
+    if (!mgr.is_active) {
+      return {
+        error: `Invalid manager reassignment for "${user.name}". Selected manager is inactive.`,
       };
     }
     if (mgr.id === user.id) {
@@ -188,6 +193,14 @@ router.post(
 
       for (const childRoleId of reparentChildRoleIds) {
         if (childRoleId === newRoleId || childRoleId === reportsToRoleId) continue;
+        if (await wouldCreateRoleCycle(childRoleId, newRoleId, conn)) {
+          const cycleErr = new Error(
+            'Circular reporting hierarchy detected. Cannot move an ancestor role under its own subordinate.'
+          );
+          cycleErr.statusCode = 400;
+          cycleErr.payload = { error: cycleErr.message };
+          throw cycleErr;
+        }
 
         const { affectedUsers, candidateManagers } = await findBrokenUsersForRoleParentChange(
           childRoleId,
@@ -225,12 +238,14 @@ router.post(
       const roles = await getAllRolesFormatted(conn);
       return { newRoleId, roles };
     }).catch((err) => {
-      if (err.statusCode === 409) return { conflict: err.payload };
+      if (err.statusCode === 409 || err.statusCode === 400) {
+        return { errorStatus: err.statusCode, conflict: err.payload };
+      }
       throw err;
     });
 
     if (txResult.conflict) {
-      return res.status(409).json(txResult.conflict);
+      return res.status(txResult.errorStatus || 409).json(txResult.conflict);
     }
 
     const created = txResult.roles.find((r) => r.id === txResult.newRoleId);
@@ -349,7 +364,14 @@ router.put(
 
       for (const childRoleId of reparentChildRoleIds) {
         if (childRoleId === roleId || childRoleId === reportsToRoleId) continue;
-        if (await wouldCreateRoleCycle(childRoleId, roleId, conn)) continue;
+        if (await wouldCreateRoleCycle(childRoleId, roleId, conn)) {
+          const cycleErr = new Error(
+            'Circular reporting hierarchy detected. Cannot move an ancestor role under its own subordinate.'
+          );
+          cycleErr.statusCode = 400;
+          cycleErr.payload = { error: cycleErr.message };
+          throw cycleErr;
+        }
 
         const { affectedUsers, candidateManagers } = await findBrokenUsersForRoleParentChange(
           childRoleId,
@@ -358,6 +380,21 @@ router.put(
         );
 
         if (affectedUsers.length > 0) {
+          if (candidateManagers.length === 0) {
+            const childRole = await queryOne('SELECT id, name FROM roles WHERE id = ?', [childRoleId], conn);
+            const conflictErr = new Error(
+              `Cannot move "${childRole?.name}" under "${name}": ${affectedUsers.length} user(s) hold "${childRole?.name}", and there are no active users holding "${name}" to reassign them to.`
+            );
+            conflictErr.statusCode = 409;
+            conflictErr.payload = {
+              code: 'NO_PARENT_MANAGERS',
+              error: conflictErr.message,
+              affectedRole: childRole,
+              affectedUsers,
+            };
+            throw conflictErr;
+          }
+
           const applied = await applyManagerReassignments(affectedUsers, roleId, reassignments, conn);
           if (applied.error) {
             const childRole = await queryOne('SELECT id, name FROM roles WHERE id = ?', [childRoleId], conn);
@@ -387,12 +424,14 @@ router.put(
       const roles = await getAllRolesFormatted(conn);
       return { roles };
     }).catch((err) => {
-      if (err.statusCode === 409) return { conflict: err.payload };
+      if (err.statusCode === 409 || err.statusCode === 400) {
+        return { errorStatus: err.statusCode, conflict: err.payload };
+      }
       throw err;
     });
 
     if (txResult.conflict) {
-      return res.status(409).json(txResult.conflict);
+      return res.status(txResult.errorStatus || 409).json(txResult.conflict);
     }
 
     const updated = txResult.roles.find((r) => r.id === roleId);

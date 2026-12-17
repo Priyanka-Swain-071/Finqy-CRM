@@ -157,7 +157,14 @@
   subtitle="Changing this role's parent affects existing users. Assign each user a manager holding the new parent role so no reporting lines break."
   size="md" (closed)="reassignConflict.set(null)">
   @if (reassignConflict(); as conflict) {
-  <div class="reassign-alert">{{ conflict.error }}</div>
+  <div class="reassign-alert">
+    {{ conflict.error }}
+    @if (conflict.candidateManagers.length === 0) {
+    <div style="margin-top: 6px; font-weight: 600;">
+      No active users hold the new parent role yet. Create the role first without moving subordinate roles, create at least one active user in User Management holding that role, and then link the subordinate role.
+    </div>
+    }
+  </div>
 
   <div class="reassign-list">
     @for (u of conflict.affectedUsers; track u.id) {
@@ -168,9 +175,11 @@
           {{ u.email }} · Current: {{ u.reporting_to_name || 'None' }}
         </div>
       </div>
-      <select class="reassign-select" [ngModel]="reassignMap()[u.id] || ''"
-        (ngModelChange)="setReassignment(u.id, $event)">
-        <option value="">Select New Manager</option>
+      <select class="reassign-select" [disabled]="conflict.candidateManagers.length === 0"
+        [ngModel]="reassignMap()[u.id] || ''" (ngModelChange)="setReassignment(u.id, $event)">
+        <option value="">
+          {{ conflict.candidateManagers.length === 0 ? 'No active parent-role users' : 'Select New Manager' }}
+        </option>
         @for (mgr of conflict.candidateManagers; track mgr.id) {
         <option [value]="mgr.id">{{ mgr.name }} ({{ mgr.role_name }})</option>
         }
@@ -183,7 +192,8 @@
     <button type="button" class="btn btn-secondary" (click)="reassignConflict.set(null)">
       Cancel
     </button>
-    <button type="button" class="btn btn-primary" [disabled]="saving()" (click)="confirmReassignments()">
+    <button type="button" class="btn btn-primary" [disabled]="saving() || !allReassignmentsSelected(conflict)"
+      (click)="confirmReassignments()">
       Apply Reassignments &amp; Save Role
     </button>
   </div>
