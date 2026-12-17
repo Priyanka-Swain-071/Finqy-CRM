@@ -1,116 +1,128 @@
--- Migration 001: Initial schema for Admin Panel (Users, Location Master, Role Hierarchy, Leads, Portal Activation)
+-- Migration 001: Initial MySQL 8.0 schema for Admin Panel (Users, Location Master, Role Hierarchy, Leads, Portal Activation)
 
 CREATE TABLE IF NOT EXISTS migrations (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  filename TEXT NOT NULL UNIQUE,
-  applied_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  filename VARCHAR(255) NOT NULL UNIQUE,
+  applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS states (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL UNIQUE COLLATE NOCASE,
-  code TEXT NULL,
-  is_active INTEGER NOT NULL DEFAULT 1,
-  created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(150) NOT NULL UNIQUE,
+  code VARCHAR(20) NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS locations (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(150) NOT NULL UNIQUE,
   description TEXT NULL,
-  is_active INTEGER NOT NULL DEFAULT 1,
-  created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS cities (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL COLLATE NOCASE,
-  state_id INTEGER NOT NULL REFERENCES states(id) ON DELETE RESTRICT,
-  location_id INTEGER NOT NULL REFERENCES locations(id) ON DELETE RESTRICT,
-  is_active INTEGER NOT NULL DEFAULT 1,
-  created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
-  UNIQUE(state_id, name)
-);
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(150) NOT NULL,
+  state_id INT NOT NULL,
+  location_id INT NOT NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_city_state (state_id, name),
+  CONSTRAINT fk_cities_state FOREIGN KEY (state_id) REFERENCES states(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_cities_location FOREIGN KEY (location_id) REFERENCES locations(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS roles (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL UNIQUE COLLATE NOCASE,
-  team TEXT NOT NULL CHECK(team IN ('Sales', 'Operation', 'System')),
-  reports_to_role_id INTEGER NULL REFERENCES roles(id) ON DELETE RESTRICT,
-  level INTEGER NOT NULL DEFAULT 1,
-  is_admin INTEGER NOT NULL DEFAULT 0,
-  is_hr INTEGER NOT NULL DEFAULT 0,
-  is_active INTEGER NOT NULL DEFAULT 1,
-  created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(150) NOT NULL UNIQUE,
+  team ENUM('Sales', 'Operation', 'System') NOT NULL,
+  reports_to_role_id INT NULL,
+  level INT NOT NULL DEFAULT 1,
+  is_admin TINYINT(1) NOT NULL DEFAULT 0,
+  is_hr TINYINT(1) NOT NULL DEFAULT 0,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_roles_parent FOREIGN KEY (reports_to_role_id) REFERENCES roles(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS users (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL,
-  email TEXT NOT NULL UNIQUE COLLATE NOCASE,
-  phone TEXT NOT NULL UNIQUE,
-  password_hash TEXT NOT NULL,
-  role_id INTEGER NOT NULL REFERENCES roles(id) ON DELETE RESTRICT,
-  reporting_to_id INTEGER NULL REFERENCES users(id) ON DELETE RESTRICT,
-  city_id INTEGER NULL REFERENCES cities(id) ON DELETE RESTRICT,
-  location_id INTEGER NULL REFERENCES locations(id) ON DELETE RESTRICT,
-  is_active INTEGER NOT NULL DEFAULT 1,
-  created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
-
-CREATE INDEX IF NOT EXISTS idx_users_role ON users(role_id);
-CREATE INDEX IF NOT EXISTS idx_users_reporting ON users(reporting_to_id);
-CREATE INDEX IF NOT EXISTS idx_users_city ON users(city_id);
-CREATE INDEX IF NOT EXISTS idx_users_location ON users(location_id);
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(150) NOT NULL,
+  email VARCHAR(191) NOT NULL UNIQUE,
+  phone VARCHAR(40) NOT NULL UNIQUE,
+  password_hash VARCHAR(255) NOT NULL,
+  role_id INT NOT NULL,
+  reporting_to_id INT NULL,
+  city_id INT NULL,
+  location_id INT NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX idx_users_role (role_id),
+  INDEX idx_users_reporting (reporting_to_id),
+  INDEX idx_users_city (city_id),
+  INDEX idx_users_location (location_id),
+  CONSTRAINT fk_users_role FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_users_manager FOREIGN KEY (reporting_to_id) REFERENCES users(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_users_city FOREIGN KEY (city_id) REFERENCES cities(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_users_location FOREIGN KEY (location_id) REFERENCES locations(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS leads (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  lead_code TEXT NOT NULL UNIQUE,
-  customer_name TEXT NOT NULL,
-  customer_phone TEXT NOT NULL,
-  product_name TEXT NOT NULL,
-  amount REAL NOT NULL DEFAULT 0,
-  stage TEXT NOT NULL DEFAULT 'New',
-  owner_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  lead_code VARCHAR(50) NOT NULL UNIQUE,
+  customer_name VARCHAR(150) NOT NULL,
+  customer_phone VARCHAR(40) NOT NULL,
+  product_name VARCHAR(150) NOT NULL,
+  amount DECIMAL(15, 2) NOT NULL DEFAULT 0,
+  stage VARCHAR(80) NOT NULL DEFAULT 'New',
+  owner_user_id INT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_leads_owner FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS portal_activation_requests (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  target_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
-  raised_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  target_user_id INT NOT NULL,
+  raised_by_user_id INT NOT NULL,
   reason TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'Pending' CHECK(status IN ('Pending', 'Approved', 'Rejected')),
-  decided_by_user_id INTEGER NULL REFERENCES users(id) ON DELETE RESTRICT,
+  status ENUM('Pending', 'Approved', 'Rejected') NOT NULL DEFAULT 'Pending',
+  decided_by_user_id INT NULL,
   hr_remark TEXT NULL,
-  raised_at TEXT NOT NULL DEFAULT (datetime('now')),
-  decided_at TEXT NULL
-);
+  raised_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  decided_at DATETIME NULL,
+  CONSTRAINT fk_par_target FOREIGN KEY (target_user_id) REFERENCES users(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_par_raised_by FOREIGN KEY (raised_by_user_id) REFERENCES users(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_par_decided_by FOREIGN KEY (decided_by_user_id) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS activation_request_audit_logs (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  request_id INTEGER NOT NULL REFERENCES portal_activation_requests(id) ON DELETE RESTRICT,
-  action TEXT NOT NULL CHECK(action IN ('RAISED', 'APPROVED', 'REJECTED')),
-  acted_by_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  request_id INT NOT NULL,
+  action ENUM('RAISED', 'APPROVED', 'REJECTED') NOT NULL,
+  acted_by_user_id INT NOT NULL,
   remark TEXT NULL,
-  acted_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
+  acted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_aral_request FOREIGN KEY (request_id) REFERENCES portal_activation_requests(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_aral_actor FOREIGN KEY (acted_by_user_id) REFERENCES users(id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS notifications (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  title TEXT NOT NULL,
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  title VARCHAR(200) NOT NULL,
   message TEXT NOT NULL,
-  type TEXT NOT NULL DEFAULT 'info',
-  related_request_id INTEGER NULL REFERENCES portal_activation_requests(id) ON DELETE SET NULL,
-  is_read INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
-
-CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, is_read);
-
+  type VARCHAR(60) NOT NULL DEFAULT 'info',
+  related_request_id INT NULL,
+  is_read TINYINT(1) NOT NULL DEFAULT 0,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_notifications_user (user_id, is_read),
+  CONSTRAINT fk_notif_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_notif_request FOREIGN KEY (related_request_id) REFERENCES portal_activation_requests(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

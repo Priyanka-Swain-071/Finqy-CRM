@@ -448,8 +448,12 @@ export class LoginComponent implements OnInit {
       this.toast.success('Welcome back!', `Signed in as ${user.name} (${user.roleName})`);
       this.router.navigate(['/dashboard']);
     } catch (err: unknown) {
+      const httpErr = err as { status?: number; error?: { error?: string } };
       const msg =
-        (err as { error?: { error?: string } })?.error?.error || 'Invalid login credentials.';
+        httpErr?.error?.error ||
+        (httpErr?.status === 0 || (httpErr?.status && httpErr.status >= 502)
+          ? 'Backend API is unreachable on port 3000. Check MySQL credentials in .env and run npm run dev.'
+          : 'Invalid login credentials.');
       this.toast.error('Sign In Blocked', msg);
     } finally {
       this.loading.set(false);

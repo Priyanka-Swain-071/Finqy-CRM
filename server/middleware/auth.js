@@ -1,6 +1,6 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { getDb } = require('../db');
+const { queryOne } = require('../db');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'admin-panel-angular19-dev-secret-2026';
 const JWT_EXPIRES_IN = '12h';
@@ -17,23 +17,22 @@ function signToken(user) {
   return jwt.sign({ sub: user.id }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
 }
 
-function loadAuthenticatedUser(db, userId) {
-  const row = db
-    .prepare(
-      `SELECT u.id, u.name, u.email, u.phone, u.role_id, u.reporting_to_id,
-              u.city_id, u.location_id, u.is_active,
-              r.name AS role_name, r.team AS role_team, r.level AS role_level,
-              r.is_admin, r.is_hr, r.reports_to_role_id,
-              c.name AS city_name, l.name AS location_name,
-              m.name AS reporting_to_name
-       FROM users u
-       JOIN roles r ON r.id = u.role_id
-       LEFT JOIN cities c ON c.id = u.city_id
-       LEFT JOIN locations l ON l.id = u.location_id
-       LEFT JOIN users m ON m.id = u.reporting_to_id
-       WHERE u.id = ?`
-    )
-    .get(userId);
+async function loadAuthenticatedUser(userId) {
+  const row = await queryOne(
+    `SELECT u.id, u.name, u.email, u.phone, u.role_id, u.reporting_to_id,
+            u.city_id, u.location_id, u.is_active,
+            r.name AS role_name, r.team AS role_team, r.level AS role_level,
+            r.is_admin, r.is_hr, r.reports_to_role_id,
+            c.name AS city_name, l.name AS location_name,
+            m.name AS reporting_to_name
+     FROM users u
+     JOIN roles r ON r.id = u.role_id
+     LEFT JOIN cities c ON c.id = u.city_id
+     LEFT JOIN locations l ON l.id = u.location_id
+     LEFT JOIN users m ON m.id = u.reporting_to_id
+     WHERE u.id = ?`,
+    [userId]
+  );
 
   if (!row) return null;
   return {
@@ -58,7 +57,7 @@ function loadAuthenticatedUser(db, userId) {
   };
 }
 
-function requireAuth(req, res, next) {
+async function requireAuth(req, res, next) {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : null;
   if (!token) {
@@ -67,8 +66,7 @@ function requireAuth(req, res, next) {
 
   try {
     const payload = jwt.verify(token, JWT_SECRET);
-    const db = getDb();
-    const user = loadAuthenticatedUser(db, payload.sub);
+    const user = await loadAuthenticatedUser(payload.sub);
     if (!user) {
       return res.status(401).json({ error: 'User account not found.' });
     }
@@ -79,8 +77,11 @@ function requireAuth(req, res, next) {
     }
     req.user = user;
     next();
-  } catch {
-    return res.status(401).json({ error: 'Invalid or expired session token.' });
+  } catch (err) {
+    if (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') {
+      return res.status(401).json({ error: 'Invalid or expired session token.' });
+    }
+    next(err);
   }
 }
 
@@ -111,4 +112,3 @@ module.exports = {
   requireAdmin,
   requireHr,
 };
-

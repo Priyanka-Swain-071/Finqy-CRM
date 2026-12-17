@@ -1,11 +1,12 @@
+const { query, execute } = require('../db');
+
 /**
- * Role & User Hierarchy Service
+ * Role & User Hierarchy Service (MySQL 8.0 async)
  * All hierarchy logic is purely data-driven from the `roles` and `users` tables.
- * Zero role names are hardcoded anywhere.
  */
 
-function recomputeRoleLevels(db) {
-  const roles = db.prepare('SELECT id, reports_to_role_id FROM roles').all();
+async function recomputeRoleLevels(conn = null) {
+  const roles = await query('SELECT id, reports_to_role_id FROM roles', [], conn);
   const childrenMap = new Map();
 
   for (const role of roles) {
@@ -22,7 +23,7 @@ function recomputeRoleLevels(db) {
 
   function computeLevel(roleId) {
     if (memo.has(roleId)) return memo.get(roleId);
-    if (visiting.has(roleId)) return 1; // cycle guard
+    if (visiting.has(roleId)) return 1;
     visiting.add(roleId);
 
     const children = childrenMap.get(roleId) || [];
@@ -31,9 +32,7 @@ function recomputeRoleLevels(db) {
       let maxChildLevel = 0;
       for (const childId of children) {
         const childLevel = computeLevel(childId);
-        if (childLevel > maxChildLevel) {
-          maxChildLevel = childLevel;
-        }
+        if (childLevel > maxChildLevel) maxChildLevel = childLevel;
       }
       level = maxChildLevel + 1;
     }
@@ -43,21 +42,17 @@ function recomputeRoleLevels(db) {
     return level;
   }
 
-  const updateStmt = db.prepare(
-    "UPDATE roles SET level = ?, updated_at = datetime('now') WHERE id = ?"
-  );
-
   for (const role of roles) {
     const newLevel = computeLevel(role.id);
-    updateStmt.run(newLevel, role.id);
+    await execute('UPDATE roles SET level = ?, updated_at = NOW() WHERE id = ?', [newLevel, role.id], conn);
   }
 }
 
-function wouldCreateRoleCycle(db, roleId, candidateParentRoleId) {
+async function wouldCreateRoleCycle(roleId, candidateParentRoleId, conn = null) {
   if (!candidateParentRoleId) return false;
   if (roleId === candidateParentRoleId) return true;
 
-  const roles = db.prepare('SELECT id, reports_to_role_id FROM roles').all();
+  const roles = await query('SELECT id, reports_to_role_id FROM roles', [], conn);
   const parentMap = new Map(roles.map((r) => [r.id, r.reports_to_role_id]));
 
   let current = candidateParentRoleId;
@@ -71,8 +66,8 @@ function wouldCreateRoleCycle(db, roleId, candidateParentRoleId) {
   return false;
 }
 
-function getDownlineUserIds(db, rootUserId, includeSelf = true) {
-  const users = db.prepare('SELECT id, reporting_to_id FROM users').all();
+async function getDownlineUserIds(rootUserId, includeSelf = true, conn = null) {
+  const users = await query('SELECT id, reporting_to_id FROM users', [], conn);
   const directReportsMap = new Map();
 
   for (const user of users) {
@@ -88,9 +83,7 @@ function getDownlineUserIds(db, rootUserId, includeSelf = true) {
   const result = new Set();
   const queue = [rootUserId];
   visited.add(rootUserId);
-  if (includeSelf) {
-    result.add(rootUserId);
-  }
+  if (includeSelf) result.add(rootUserId);
 
   while (queue.length > 0) {
     const currentId = queue.shift();
@@ -112,4 +105,3 @@ module.exports = {
   wouldCreateRoleCycle,
   getDownlineUserIds,
 };
-

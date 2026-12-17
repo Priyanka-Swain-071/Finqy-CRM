@@ -1,14 +1,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const os = require('node:os');
-const path = require('node:path');
-const fs = require('node:fs');
+const mysql = require('mysql2/promise');
 
-const tmpDb = path.join(os.tmpdir(), `admin-panel-test-${Date.now()}.db`);
-process.env.DB_PATH = tmpDb;
+const testDbName = `admin_panel_test_${Date.now()}`;
+process.env.DB_NAME = testDbName;
 
 const { createApp } = require('../index');
-const { getDb, closeDb } = require('../db');
+const { dbConfig, queryOne, closePool } = require('../db');
 
 let server;
 let baseUrl;
@@ -32,7 +30,7 @@ async function login(email, password = 'Password@123') {
 }
 
 test.before(async () => {
-  const app = createApp();
+  const app = await createApp();
   await new Promise((resolve) => {
     server = app.listen(0, () => {
       const addr = server.address();
@@ -46,15 +44,23 @@ test.after(async () => {
   if (server) {
     await new Promise((resolve) => server.close(resolve));
   }
-  closeDb();
-  if (fs.existsSync(tmpDb)) fs.unlinkSync(tmpDb);
-  if (fs.existsSync(`${tmpDb}-wal`)) fs.unlinkSync(`${tmpDb}-wal`);
-  if (fs.existsSync(`${tmpDb}-shm`)) fs.unlinkSync(`${tmpDb}-shm`);
+  await closePool();
+  const conn = await mysql.createConnection({
+    host: dbConfig.host,
+    port: dbConfig.port,
+    user: dbConfig.user,
+    password: dbConfig.password,
+    allowPublicKeyRetrieval: true,
+  });
+  try {
+    await conn.query(`DROP DATABASE IF EXISTS \`${testDbName}\``);
+  } finally {
+    await conn.end();
+  }
 });
 
 test('1. Passwords are hashed and only admins can access user management', async () => {
-  const db = getDb();
-  const row = db.prepare('SELECT password_hash FROM users WHERE email = ?').get('admin@company.com');
+  const row = await queryOne('SELECT password_hash FROM users WHERE email = ?', ['admin@company.com']);
   assert.ok(row.password_hash.startsWith('$2'), 'Password must be bcrypt hashed');
 
   const rh = await login('rh1@company.com');
@@ -78,7 +84,6 @@ test('2. Duplicate email or phone is rejected and Reporting To validates parent 
   const am1 = usersRes.data.items.find((u) => u.email === 'am1@company.com');
   const rh1 = usersRes.data.items.find((u) => u.email === 'rh1@company.com');
 
-  // Duplicate email
   const dupEmail = await api(
     'POST',
     '/api/users',
@@ -95,7 +100,6 @@ test('2. Duplicate email or phone is rejected and Reporting To validates parent 
   );
   assert.equal(dupEmail.status, 409);
 
-  // Wrong reporting manager role (RH1 instead of AM)
   const wrongMgr = await api(
     'POST',
     '/api/users',
@@ -112,7 +116,6 @@ test('2. Duplicate email or phone is rejected and Reporting To validates parent 
   );
   assert.equal(wrongMgr.status, 400);
 
-  // Valid create
   const ok = await api(
     'POST',
     '/api/users',
@@ -163,7 +166,6 @@ test('4. Insert RTO Zonal Head between RTO and PDD shifts levels and preserves r
   assert.equal(rto.level, 1);
   assert.equal(pdd.level, 2);
 
-  // Attempt without reassignments first -> should return 409 REASSIGNMENT_REQUIRED because RTO users exist!
   const needsReassign = await api(
     'POST',
     '/api/roles',
@@ -179,7 +181,6 @@ test('4. Insert RTO Zonal Head between RTO and PDD shifts levels and preserves r
   assert.equal(needsReassign.data.code, 'REASSIGNMENT_REQUIRED');
   assert.ok(needsReassign.data.affectedUsers.length > 0);
 
-  // Create RTO Zonal Head first reporting to PDD, create a manager holding RTO Zonal Head, then move RTO under it with reassignments!
   const createZH = await api(
     'POST',
     '/api/roles',
@@ -239,8 +240,8 @@ test('4. Insert RTO Zonal Head between RTO and PDD shifts levels and preserves r
 });
 
 test('5. Lead visibility: Location 1 sees TM1 leads, Location 2 does not', async () => {
-  const opWest = await login('rto.west@company.com'); // Location 1 - West Hub
-  const opSouth = await login('rto.south@company.com'); // Location 2 - South Hub
+  const opWest = await login('rto.west@company.com');
+  const opSouth = await login('rto.south@company.com');
 
   const westLeads = (await api('GET', '/api/leads', null, opWest.token)).data.leads;
   const southLeads = (await api('GET', '/api/leads', null, opSouth.token)).data.leads;
@@ -258,9 +259,8 @@ test('6. My Team downline scope is enforced on server even via direct user ID', 
   assert.ok(names.includes('tm1@company.com'));
   assert.ok(!names.includes('tm3@company.com'));
 
-  // Attempt to directly open TM3 (under AM2) using AM1 token -> must return 403!
-  const hr = await login('admin@company.com');
-  const allUsers = (await api('GET', '/api/users?pageSize=100', null, hr.token)).data.items;
+  const admin = await login('admin@company.com');
+  const allUsers = (await api('GET', '/api/users?pageSize=100', null, admin.token)).data.items;
   const tm3 = allUsers.find((u) => u.email === 'tm3@company.com');
 
   const forbidden = await api('GET', `/api/team/users/${tm3.id}`, null, am1.token);
@@ -276,14 +276,12 @@ test('7. Portal ID activation workflow: manager raises, HR rejects/approves, aud
   const tm2 = eligible.find((u) => u.email === 'tm2@company.com');
   assert.ok(tm2, 'TM2 should be eligible inactive user in AM1 downline');
 
-  // Cannot log in while inactive
   const inactiveLogin = await api('POST', '/api/auth/login', {
     email: 'tm2@company.com',
     password: 'Password@123',
   });
   assert.equal(inactiveLogin.status, 403);
 
-  // Raise activation request
   const raised = await api(
     'POST',
     '/api/activation-requests',
@@ -293,7 +291,6 @@ test('7. Portal ID activation workflow: manager raises, HR rejects/approves, aud
   assert.equal(raised.status, 201);
   const reqId = raised.data.request.id;
 
-  // Duplicate pending blocked
   const dup = await api(
     'POST',
     '/api/activation-requests',
@@ -302,7 +299,6 @@ test('7. Portal ID activation workflow: manager raises, HR rejects/approves, aud
   );
   assert.equal(dup.status, 409);
 
-  // Non-HR cannot approve
   const nonHr = await api(
     'POST',
     `/api/activation-requests/${reqId}/decide`,
@@ -311,7 +307,6 @@ test('7. Portal ID activation workflow: manager raises, HR rejects/approves, aud
   );
   assert.equal(nonHr.status, 403);
 
-  // Reject without remark blocked
   const noRemark = await api(
     'POST',
     `/api/activation-requests/${reqId}/decide`,
@@ -320,7 +315,6 @@ test('7. Portal ID activation workflow: manager raises, HR rejects/approves, aud
   );
   assert.equal(noRemark.status, 400);
 
-  // Approve by HR
   const approved = await api(
     'POST',
     `/api/activation-requests/${reqId}/decide`,
@@ -331,7 +325,6 @@ test('7. Portal ID activation workflow: manager raises, HR rejects/approves, aud
   assert.equal(approved.data.request.status, 'Approved');
   assert.equal(approved.data.request.auditTrail.length, 2);
 
-  // Now TM2 can log in!
   const tm2Login = await login('tm2@company.com');
   assert.equal(tm2Login.user.email, 'tm2@company.com');
 });

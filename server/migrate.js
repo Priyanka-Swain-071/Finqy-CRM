@@ -1,14 +1,16 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { getDb } = require('./db');
+const { ensureDatabaseExists, query, queryOne, execute, withTransaction, closePool } = require('./db');
 
-function runMigrations(db = getDb()) {
-  db.exec(`
+async function runMigrations() {
+  await ensureDatabaseExists();
+
+  await execute(`
     CREATE TABLE IF NOT EXISTS migrations (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      filename TEXT NOT NULL UNIQUE,
-      applied_at TEXT NOT NULL DEFAULT (datetime('now'))
-    );
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      filename VARCHAR(255) NOT NULL UNIQUE,
+      applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
   const migrationsDir = path.join(__dirname, 'migrations');
@@ -17,33 +19,32 @@ function runMigrations(db = getDb()) {
     .filter((f) => f.endsWith('.sql'))
     .sort();
 
-  const checkStmt = db.prepare('SELECT 1 FROM migrations WHERE filename = ?');
-  const insertStmt = db.prepare('INSERT INTO migrations (filename) VALUES (?)');
-
   const applied = [];
   for (const file of files) {
-    const exists = checkStmt.get(file);
+    const exists = await queryOne('SELECT 1 AS ok FROM migrations WHERE filename = ?', [file]);
     if (exists) continue;
 
     const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
-    db.exec('BEGIN');
-    try {
-      db.exec(sql);
-      insertStmt.run(file);
-      db.exec('COMMIT');
-      applied.push(file);
-    } catch (err) {
-      db.exec('ROLLBACK');
-      throw err;
-    }
+    await withTransaction(async (conn) => {
+      await query(sql, [], conn);
+      await execute('INSERT INTO migrations (filename) VALUES (?)', [file], conn);
+    });
+    applied.push(file);
   }
   return applied;
 }
 
 if (require.main === module) {
-  const applied = runMigrations();
-  console.log(applied.length ? `Applied migrations: ${applied.join(', ')}` : 'Database up to date.');
+  runMigrations()
+    .then(async (applied) => {
+      console.log(applied.length ? `Applied migrations: ${applied.join(', ')}` : 'Database up to date.');
+      await closePool();
+    })
+    .catch(async (err) => {
+      console.error('Migration failed:', err.message);
+      await closePool();
+      process.exit(1);
+    });
 }
 
 module.exports = { runMigrations };
-

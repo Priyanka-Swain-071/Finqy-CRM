@@ -173,7 +173,7 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge/statu
           <div class="card-header">
             <div>
               <h3>Global Architecture Highlights</h3>
-              <p class="sub-text">Built with Angular 19 Signals &amp; SQLite Backend</p>
+              <p class="sub-text">Built with Angular 19 Signals &amp; MySQL 8 Backend</p>
             </div>
           </div>
           <div class="card-body checklist">

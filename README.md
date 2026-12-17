@@ -1,6 +1,6 @@
 # NexusAdmin — Angular 19 User, Location & Role Management Panel
 
-Full-stack **Angular 19** + **Node.js / Express / SQLite** admin panel implementing user management, state-city-location masters, data-driven role hierarchy, lead visibility lookup, downline-scoped team visibility, and HR-verified portal ID activation requests.
+Full-stack **Angular 19** + **Node.js / Express / MySQL 8** admin panel implementing user management, state-city-location masters, data-driven role hierarchy, lead visibility lookup, downline-scoped team visibility, and HR-verified portal ID activation requests.
 
 ## Quick Start
 
@@ -8,7 +8,10 @@ Full-stack **Angular 19** + **Node.js / Express / SQLite** admin panel implement
 # 1. Install dependencies
 npm install
 
-# 2. Run database migrations & seed initial data (auto-runs on server boot as well)
+# 2. Configure MySQL connection in .env (copy from .env.example if needed)
+# DB_HOST=127.0.0.1, DB_PORT=3306, DB_USER=root, DB_PASSWORD=..., DB_NAME=admin_panel_angular19
+
+# 3. Run database migrations & seed initial data (auto-runs on server boot as well)
 npm run migrate
 npm run seed
 

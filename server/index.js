@@ -2,10 +2,11 @@ const express = require('express');
 const cors = require('cors');
 const path = require('node:path');
 const fs = require('node:fs');
-const { getDb } = require('./db');
+const { queryOne } = require('./db');
 const { runMigrations } = require('./migrate');
 const { seedDatabase } = require('./seed');
 const { requireAuth } = require('./middleware/auth');
+const { asyncHandler } = require('./middleware/asyncHandler');
 
 const authRoutes = require('./routes/auth');
 const usersRoutes = require('./routes/users');
@@ -16,10 +17,9 @@ const leadsRoutes = require('./routes/leads');
 const activationRequestsRoutes = require('./routes/activationRequests');
 const notificationsRoutes = require('./routes/notifications');
 
-function createApp() {
-  const db = getDb();
-  runMigrations(db);
-  seedDatabase(db);
+async function createApp() {
+  await runMigrations();
+  await seedDatabase();
 
   const app = express();
   app.use(cors());
@@ -28,7 +28,7 @@ function createApp() {
   app.get('/api', (req, res) => {
     res.json({
       status: 'ok',
-      service: 'Admin Panel API',
+      service: 'Admin Panel API (MySQL)',
       health: '/api/health',
       endpoints: [
         '/api/auth/login',
@@ -45,26 +45,60 @@ function createApp() {
     });
   });
 
-  app.get('/api/health', (req, res) => {
-    res.json({ status: 'ok', service: 'Admin Panel API', timestamp: new Date().toISOString() });
-  });
+  app.get(
+    '/api/health',
+    asyncHandler(async (req, res) => {
+      await queryOne('SELECT 1 AS ok');
+      res.json({
+        status: 'ok',
+        service: 'Admin Panel API',
+        database: 'MySQL 8',
+        timestamp: new Date().toISOString(),
+      });
+    })
+  );
 
-  app.get('/api/dashboard/summary', requireAuth, (req, res) => {
-    const stats = {
-      totalUsers: db.prepare('SELECT COUNT(*) AS c FROM users').get().c,
-      activeUsers: db.prepare('SELECT COUNT(*) AS c FROM users WHERE is_active = 1').get().c,
-      inactiveUsers: db.prepare('SELECT COUNT(*) AS c FROM users WHERE is_active = 0').get().c,
-      totalRoles: db.prepare('SELECT COUNT(*) AS c FROM roles WHERE is_active = 1').get().c,
-      totalStates: db.prepare('SELECT COUNT(*) AS c FROM states WHERE is_active = 1').get().c,
-      totalCities: db.prepare('SELECT COUNT(*) AS c FROM cities WHERE is_active = 1').get().c,
-      totalLocations: db.prepare('SELECT COUNT(*) AS c FROM locations WHERE is_active = 1').get().c,
-      pendingActivations: db
-        .prepare("SELECT COUNT(*) AS c FROM portal_activation_requests WHERE status = 'Pending'")
-        .get().c,
-      totalLeads: db.prepare('SELECT COUNT(*) AS c FROM leads').get().c,
-    };
-    res.json({ stats });
-  });
+  app.get(
+    '/api/dashboard/summary',
+    requireAuth,
+    asyncHandler(async (req, res) => {
+      const [
+        totalUsers,
+        activeUsers,
+        inactiveUsers,
+        totalRoles,
+        totalStates,
+        totalCities,
+        totalLocations,
+        pendingActivations,
+        totalLeads,
+      ] = await Promise.all([
+        queryOne('SELECT COUNT(*) AS c FROM users'),
+        queryOne('SELECT COUNT(*) AS c FROM users WHERE is_active = 1'),
+        queryOne('SELECT COUNT(*) AS c FROM users WHERE is_active = 0'),
+        queryOne('SELECT COUNT(*) AS c FROM roles WHERE is_active = 1'),
+        queryOne('SELECT COUNT(*) AS c FROM states WHERE is_active = 1'),
+        queryOne('SELECT COUNT(*) AS c FROM cities WHERE is_active = 1'),
+        queryOne('SELECT COUNT(*) AS c FROM locations WHERE is_active = 1'),
+        queryOne("SELECT COUNT(*) AS c FROM portal_activation_requests WHERE status = 'Pending'"),
+        queryOne('SELECT COUNT(*) AS c FROM leads'),
+      ]);
+
+      res.json({
+        stats: {
+          totalUsers: Number(totalUsers.c),
+          activeUsers: Number(activeUsers.c),
+          inactiveUsers: Number(inactiveUsers.c),
+          totalRoles: Number(totalRoles.c),
+          totalStates: Number(totalStates.c),
+          totalCities: Number(totalCities.c),
+          totalLocations: Number(totalLocations.c),
+          pendingActivations: Number(pendingActivations.c),
+          totalLeads: Number(totalLeads.c),
+        },
+      });
+    })
+  );
 
   app.use('/api/auth', authRoutes);
   app.use('/api/users', usersRoutes);
@@ -89,16 +123,14 @@ function createApp() {
   } else {
     app.get('/', (req, res) => {
       res.json({
-        service: 'Admin Panel Backend API',
+        service: 'Admin Panel Backend API (MySQL)',
         status: 'running',
         health: '/api/health',
         frontendDevUrl: 'http://localhost:4200',
-        note: 'Run "npm run build" to also serve the Angular app directly on port 3000, or open http://localhost:4200 during development.',
       });
     });
   }
 
-  // Global error handler
   app.use((err, req, res, next) => {
     void next;
     console.error('Unhandled API Error:', err);
@@ -110,11 +142,16 @@ function createApp() {
 
 if (require.main === module) {
   const PORT = Number(process.env.PORT || 3000);
-  const app = createApp();
-  app.listen(PORT, () => {
-    console.log(`Admin Panel API running on http://localhost:${PORT}`);
-  });
+  createApp()
+    .then((app) => {
+      app.listen(PORT, () => {
+        console.log(`Admin Panel API (MySQL) running on http://localhost:${PORT}`);
+      });
+    })
+    .catch((err) => {
+      console.error('Failed to start server:', err.message);
+      process.exit(1);
+    });
 }
 
 module.exports = { createApp };
-

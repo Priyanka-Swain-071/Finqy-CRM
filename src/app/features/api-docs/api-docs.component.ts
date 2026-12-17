@@ -15,7 +15,7 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge/statu
           API Documentation &amp; Database Schema
         </h1>
         <p class="page-subtitle">
-          SQLite migrations (<code>server/migrations/001_initial.sql</code>), seed data (<code>server/seed.js</code>), and REST API contracts.
+          MySQL 8.0 migrations (<code>server/migrations/001_initial.sql</code>), seed data (<code>server/seed.js</code>), and REST API contracts.
         </p>
       </div>
     </div>

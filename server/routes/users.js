@@ -1,6 +1,7 @@
 const express = require('express');
-const { getDb } = require('../db');
+const { query, queryOne, execute } = require('../db');
 const { hashPassword, requireAuth, requireAdmin } = require('../middleware/auth');
+const { asyncHandler } = require('../middleware/asyncHandler');
 
 const router = express.Router();
 
@@ -47,7 +48,7 @@ const USER_SELECT_SQL = `
   LEFT JOIN locations l ON l.id = u.location_id
 `;
 
-function validateAndNormalizeUserPayload(db, body, existingUserId = null) {
+async function validateAndNormalizeUserPayload(body, existingUserId = null) {
   const name = String(body.name || '').trim();
   const email = String(body.email || '').trim().toLowerCase();
   const phone = String(body.phone || '').trim();
@@ -75,30 +76,26 @@ function validateAndNormalizeUserPayload(db, body, existingUserId = null) {
     return { status: 400, error: 'Role is required.' };
   }
 
-  // Unique email & phone checks
-  const dupEmail = db
-    .prepare('SELECT id FROM users WHERE LOWER(email) = LOWER(?) AND (? IS NULL OR id != ?)')
-    .get(email, existingUserId, existingUserId);
+  const dupEmail = existingUserId
+    ? await queryOne('SELECT id FROM users WHERE LOWER(email) = LOWER(?) AND id != ?', [email, existingUserId])
+    : await queryOne('SELECT id FROM users WHERE LOWER(email) = LOWER(?)', [email]);
   if (dupEmail) {
     return { status: 409, error: `A user with email "${email}" already exists.` };
   }
 
-  const dupPhone = db
-    .prepare('SELECT id FROM users WHERE phone = ? AND (? IS NULL OR id != ?)')
-    .get(phone, existingUserId, existingUserId);
+  const dupPhone = existingUserId
+    ? await queryOne('SELECT id FROM users WHERE phone = ? AND id != ?', [phone, existingUserId])
+    : await queryOne('SELECT id FROM users WHERE phone = ?', [phone]);
   if (dupPhone) {
     return { status: 409, error: `A user with phone "${phone}" already exists.` };
   }
 
-  const role = db.prepare('SELECT * FROM roles WHERE id = ?').get(roleId);
-  if (!role) {
-    return { status: 400, error: 'Selected role does not exist.' };
-  }
+  const role = await queryOne('SELECT * FROM roles WHERE id = ?', [roleId]);
+  if (!role) return { status: 400, error: 'Selected role does not exist.' };
   if (!role.is_active) {
     return { status: 400, error: `Role "${role.name}" is inactive and cannot be assigned.` };
   }
 
-  // Team -> City vs Location enforcement
   let cityId = null;
   let locationId = null;
 
@@ -106,43 +103,39 @@ function validateAndNormalizeUserPayload(db, body, existingUserId = null) {
     if (!rawCityId) {
       return { status: 400, error: `Role "${role.name}" belongs to Sales team and must be mapped to a City.` };
     }
-    const city = db.prepare('SELECT id, is_active FROM cities WHERE id = ?').get(rawCityId);
+    const city = await queryOne('SELECT id, is_active FROM cities WHERE id = ?', [rawCityId]);
     if (!city) return { status: 400, error: 'Selected city does not exist.' };
     if (!city.is_active) return { status: 400, error: 'Selected city is inactive.' };
     cityId = rawCityId;
-    locationId = null;
   } else if (role.team === 'Operation') {
     if (!rawLocationId) {
       return { status: 400, error: `Role "${role.name}" belongs to Operation team and must be mapped to a Location.` };
     }
-    const loc = db.prepare('SELECT id, is_active FROM locations WHERE id = ?').get(rawLocationId);
+    const loc = await queryOne('SELECT id, is_active FROM locations WHERE id = ?', [rawLocationId]);
     if (!loc) return { status: 400, error: 'Selected location does not exist.' };
     if (!loc.is_active) return { status: 400, error: 'Selected location is inactive.' };
     locationId = rawLocationId;
-    cityId = null;
   }
 
-  // Reporting-to parent role rule
   if (reportingToId && existingUserId && reportingToId === existingUserId) {
     return { status: 400, error: 'A user cannot report to themselves.' };
   }
 
   if (role.reports_to_role_id) {
     if (!reportingToId) {
-      const parentRole = db.prepare('SELECT name FROM roles WHERE id = ?').get(role.reports_to_role_id);
+      const parentRole = await queryOne('SELECT name FROM roles WHERE id = ?', [role.reports_to_role_id]);
       return {
         status: 400,
         error: `Reporting to is required and must hold the parent role "${parentRole ? parentRole.name : 'Parent'}".`,
       };
     }
-    const manager = db
-      .prepare('SELECT u.id, u.name, u.role_id, r.name AS role_name FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = ?')
-      .get(reportingToId);
-    if (!manager) {
-      return { status: 400, error: 'Selected reporting manager does not exist.' };
-    }
+    const manager = await queryOne(
+      'SELECT u.id, u.name, u.role_id, r.name AS role_name FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = ?',
+      [reportingToId]
+    );
+    if (!manager) return { status: 400, error: 'Selected reporting manager does not exist.' };
     if (manager.role_id !== role.reports_to_role_id) {
-      const expectedRole = db.prepare('SELECT name FROM roles WHERE id = ?').get(role.reports_to_role_id);
+      const expectedRole = await queryOne('SELECT name FROM roles WHERE id = ?', [role.reports_to_role_id]);
       return {
         status: 400,
         error: `Invalid reporting manager: "${manager.name}" holds role "${manager.role_name}", expected parent role "${expectedRole ? expectedRole.name : 'Parent'}".`,
@@ -172,211 +165,210 @@ function validateAndNormalizeUserPayload(db, body, existingUserId = null) {
 
 router.use(requireAuth, requireAdmin);
 
-router.get('/', (req, res) => {
-  const db = getDb();
-  const {
-    search = '',
-    team = '',
-    roleId = '',
-    cityId = '',
-    locationId = '',
-    status = '',
-    page = '1',
-    pageSize = '10',
-  } = req.query;
+router.get(
+  '/',
+  asyncHandler(async (req, res) => {
+    const {
+      search = '',
+      team = '',
+      roleId = '',
+      cityId = '',
+      locationId = '',
+      status = '',
+      page = '1',
+      pageSize = '10',
+    } = req.query;
 
-  const conditions = [];
-  const params = [];
+    const conditions = [];
+    const params = [];
 
-  if (String(search).trim()) {
-    const q = `%${String(search).trim()}%`;
-    conditions.push('(u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ?)');
-    params.push(q, q, q);
-  }
-  if (team) {
-    conditions.push('r.team = ?');
-    params.push(team);
-  }
-  if (roleId) {
-    conditions.push('u.role_id = ?');
-    params.push(Number(roleId));
-  }
-  if (cityId) {
-    conditions.push('u.city_id = ?');
-    params.push(Number(cityId));
-  }
-  if (locationId) {
-    conditions.push('(u.location_id = ? OR c.location_id = ?)');
-    params.push(Number(locationId), Number(locationId));
-  }
-  if (status === 'active') {
-    conditions.push('u.is_active = 1');
-  } else if (status === 'inactive') {
-    conditions.push('u.is_active = 0');
-  }
+    if (String(search).trim()) {
+      const q = `%${String(search).trim()}%`;
+      conditions.push('(u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ?)');
+      params.push(q, q, q);
+    }
+    if (team) {
+      conditions.push('r.team = ?');
+      params.push(team);
+    }
+    if (roleId) {
+      conditions.push('u.role_id = ?');
+      params.push(Number(roleId));
+    }
+    if (cityId) {
+      conditions.push('u.city_id = ?');
+      params.push(Number(cityId));
+    }
+    if (locationId) {
+      conditions.push('(u.location_id = ? OR c.location_id = ?)');
+      params.push(Number(locationId), Number(locationId));
+    }
+    if (status === 'active') {
+      conditions.push('u.is_active = 1');
+    } else if (status === 'inactive') {
+      conditions.push('u.is_active = 0');
+    }
 
-  const whereSql = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-  const totalRow = db
-    .prepare(
+    const whereSql = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const totalRow = await queryOne(
       `SELECT COUNT(*) AS total
        FROM users u
        JOIN roles r ON r.id = u.role_id
        LEFT JOIN cities c ON c.id = u.city_id
-       ${whereSql}`
-    )
-    .get(...params);
+       ${whereSql}`,
+      params
+    );
 
-  const pageNum = Math.max(1, Number(page) || 1);
-  const limit = Math.min(100, Math.max(1, Number(pageSize) || 10));
-  const offset = (pageNum - 1) * limit;
+    const total = Number(totalRow.total);
+    const pageNum = Math.max(1, Number(page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(pageSize) || 10));
+    const offset = (pageNum - 1) * limit;
 
-  const rows = db
-    .prepare(`${USER_SELECT_SQL} ${whereSql} ORDER BY u.id DESC LIMIT ? OFFSET ?`)
-    .all(...params, limit, offset);
+    const rows = await query(
+      `${USER_SELECT_SQL} ${whereSql} ORDER BY u.id DESC LIMIT ? OFFSET ?`,
+      [...params, limit, offset]
+    );
 
-  res.json({
-    items: rows.map(formatUserRow),
-    total: totalRow.total,
-    page: pageNum,
-    pageSize: limit,
-    totalPages: Math.max(1, Math.ceil(totalRow.total / limit)),
-  });
-});
+    res.json({
+      items: rows.map(formatUserRow),
+      total,
+      page: pageNum,
+      pageSize: limit,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    });
+  })
+);
 
-// Helper endpoint for Reporting To dropdowns (returns users holding a given roleId)
-router.get('/by-role/:roleId', (req, res) => {
-  const db = getDb();
-  const rows = db
-    .prepare(
+router.get(
+  '/by-role/:roleId',
+  asyncHandler(async (req, res) => {
+    const rows = await query(
       `SELECT u.id, u.name, u.email, u.is_active, r.name AS role_name
        FROM users u
        JOIN roles r ON r.id = u.role_id
        WHERE u.role_id = ?
-       ORDER BY u.is_active DESC, u.name ASC`
-    )
-    .all(Number(req.params.roleId));
-
-  res.json({
-    items: rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      email: r.email,
-      isActive: Boolean(r.is_active),
-      roleName: r.role_name,
-    })),
-  });
-});
-
-router.get('/:id', (req, res) => {
-  const db = getDb();
-  const row = db.prepare(`${USER_SELECT_SQL} WHERE u.id = ?`).get(Number(req.params.id));
-  if (!row) {
-    return res.status(404).json({ error: 'User not found.' });
-  }
-  res.json({ user: formatUserRow(row) });
-});
-
-router.post('/', (req, res) => {
-  const db = getDb();
-  const validation = validateAndNormalizeUserPayload(db, req.body || {});
-  if (validation.error) {
-    return res.status(validation.status).json({ error: validation.error });
-  }
-
-  const d = validation.data;
-  const result = db
-    .prepare(
-      `INSERT INTO users
-       (name, email, phone, password_hash, role_id, reporting_to_id, city_id, location_id, is_active)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    )
-    .run(
-      d.name,
-      d.email,
-      d.phone,
-      hashPassword(d.password),
-      d.roleId,
-      d.reportingToId,
-      d.cityId,
-      d.locationId,
-      d.isActive
+       ORDER BY u.is_active DESC, u.name ASC`,
+      [Number(req.params.roleId)]
     );
 
-  const created = db
-    .prepare(`${USER_SELECT_SQL} WHERE u.id = ?`)
-    .get(Number(result.lastInsertRowid));
-  res.status(201).json({
-    message: `User "${created.name}" created successfully.`,
-    user: formatUserRow(created),
-  });
-});
+    res.json({
+      items: rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        email: r.email,
+        isActive: Boolean(r.is_active),
+        roleName: r.role_name,
+      })),
+    });
+  })
+);
 
-router.put('/:id', (req, res) => {
-  const db = getDb();
-  const userId = Number(req.params.id);
-  const existing = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
-  if (!existing) {
-    return res.status(404).json({ error: 'User not found.' });
-  }
+router.get(
+  '/:id',
+  asyncHandler(async (req, res) => {
+    const row = await queryOne(`${USER_SELECT_SQL} WHERE u.id = ?`, [Number(req.params.id)]);
+    if (!row) return res.status(404).json({ error: 'User not found.' });
+    res.json({ user: formatUserRow(row) });
+  })
+);
 
-  const validation = validateAndNormalizeUserPayload(db, req.body || {}, userId);
-  if (validation.error) {
-    return res.status(validation.status).json({ error: validation.error });
-  }
+router.post(
+  '/',
+  asyncHandler(async (req, res) => {
+    const validation = await validateAndNormalizeUserPayload(req.body || {});
+    if (validation.error) {
+      return res.status(validation.status).json({ error: validation.error });
+    }
 
-  const d = validation.data;
-  const nextHash = d.password ? hashPassword(d.password) : existing.password_hash;
+    const d = validation.data;
+    const result = await execute(
+      `INSERT INTO users
+       (name, email, phone, password_hash, role_id, reporting_to_id, city_id, location_id, is_active)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        d.name,
+        d.email,
+        d.phone,
+        hashPassword(d.password),
+        d.roleId,
+        d.reportingToId,
+        d.cityId,
+        d.locationId,
+        d.isActive,
+      ]
+    );
 
-  db.prepare(
-    `UPDATE users
-     SET name = ?, email = ?, phone = ?, password_hash = ?, role_id = ?,
-         reporting_to_id = ?, city_id = ?, location_id = ?, is_active = ?,
-         updated_at = datetime('now')
-     WHERE id = ?`
-  ).run(
-    d.name,
-    d.email,
-    d.phone,
-    nextHash,
-    d.roleId,
-    d.reportingToId,
-    d.cityId,
-    d.locationId,
-    d.isActive,
-    userId
-  );
+    const created = await queryOne(`${USER_SELECT_SQL} WHERE u.id = ?`, [result.insertId]);
+    res.status(201).json({
+      message: `User "${created.name}" created successfully.`,
+      user: formatUserRow(created),
+    });
+  })
+);
 
-  const updated = db.prepare(`${USER_SELECT_SQL} WHERE u.id = ?`).get(userId);
-  res.json({
-    message: `User "${updated.name}" updated successfully.`,
-    user: formatUserRow(updated),
-  });
-});
+router.put(
+  '/:id',
+  asyncHandler(async (req, res) => {
+    const userId = Number(req.params.id);
+    const existing = await queryOne('SELECT * FROM users WHERE id = ?', [userId]);
+    if (!existing) return res.status(404).json({ error: 'User not found.' });
 
-router.patch('/:id/status', (req, res) => {
-  const db = getDb();
-  const userId = Number(req.params.id);
-  const existing = db.prepare('SELECT id, name, is_active FROM users WHERE id = ?').get(userId);
-  if (!existing) {
-    return res.status(404).json({ error: 'User not found.' });
-  }
+    const validation = await validateAndNormalizeUserPayload(req.body || {}, userId);
+    if (validation.error) {
+      return res.status(validation.status).json({ error: validation.error });
+    }
 
-  if (req.user.id === userId && req.body?.isActive === false) {
-    return res.status(400).json({ error: 'You cannot deactivate your own active admin session.' });
-  }
+    const d = validation.data;
+    const nextHash = d.password ? hashPassword(d.password) : existing.password_hash;
 
-  const nextActive = req.body?.isActive ? 1 : 0;
-  db.prepare("UPDATE users SET is_active = ?, updated_at = datetime('now') WHERE id = ?").run(
-    nextActive,
-    userId
-  );
+    await execute(
+      `UPDATE users
+       SET name = ?, email = ?, phone = ?, password_hash = ?, role_id = ?,
+           reporting_to_id = ?, city_id = ?, location_id = ?, is_active = ?,
+           updated_at = NOW()
+       WHERE id = ?`,
+      [
+        d.name,
+        d.email,
+        d.phone,
+        nextHash,
+        d.roleId,
+        d.reportingToId,
+        d.cityId,
+        d.locationId,
+        d.isActive,
+        userId,
+      ]
+    );
 
-  const updated = db.prepare(`${USER_SELECT_SQL} WHERE u.id = ?`).get(userId);
-  res.json({
-    message: `User "${updated.name}" has been ${nextActive ? 'activated' : 'deactivated'}.`,
-    user: formatUserRow(updated),
-  });
-});
+    const updated = await queryOne(`${USER_SELECT_SQL} WHERE u.id = ?`, [userId]);
+    res.json({
+      message: `User "${updated.name}" updated successfully.`,
+      user: formatUserRow(updated),
+    });
+  })
+);
+
+router.patch(
+  '/:id/status',
+  asyncHandler(async (req, res) => {
+    const userId = Number(req.params.id);
+    const existing = await queryOne('SELECT id, name, is_active FROM users WHERE id = ?', [userId]);
+    if (!existing) return res.status(404).json({ error: 'User not found.' });
+
+    if (req.user.id === userId && req.body?.isActive === false) {
+      return res.status(400).json({ error: 'You cannot deactivate your own active admin session.' });
+    }
+
+    const nextActive = req.body?.isActive ? 1 : 0;
+    await execute('UPDATE users SET is_active = ?, updated_at = NOW() WHERE id = ?', [nextActive, userId]);
+
+    const updated = await queryOne(`${USER_SELECT_SQL} WHERE u.id = ?`, [userId]);
+    res.json({
+      message: `User "${updated.name}" has been ${nextActive ? 'activated' : 'deactivated'}.`,
+      user: formatUserRow(updated),
+    });
+  })
+);
 
 module.exports = router;
-

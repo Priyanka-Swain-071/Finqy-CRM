@@ -1,6 +1,7 @@
 const express = require('express');
-const { getDb } = require('../db');
+const { query, queryOne, execute, withTransaction } = require('../db');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
+const { asyncHandler } = require('../middleware/asyncHandler');
 const { recomputeRoleLevels, wouldCreateRoleCycle } = require('../services/hierarchy');
 
 const router = express.Router();
@@ -16,72 +17,62 @@ function formatRoleRow(r) {
     isAdmin: Boolean(r.is_admin),
     isHr: Boolean(r.is_hr),
     isActive: Boolean(r.is_active),
-    userCount: r.user_count || 0,
+    userCount: Number(r.user_count || 0),
     createdAt: r.created_at,
   };
 }
 
-function getAllRolesFormatted(db) {
-  const rows = db
-    .prepare(
-      `SELECT r.*, pr.name AS reports_to_role_name,
-              (SELECT COUNT(*) FROM users u WHERE u.role_id = r.id) AS user_count
-       FROM roles r
-       LEFT JOIN roles pr ON pr.id = r.reports_to_role_id
-       ORDER BY r.team ASC, r.level DESC, r.name ASC`
-    )
-    .all();
+async function getAllRolesFormatted(conn = null) {
+  const rows = await query(
+    `SELECT r.*, pr.name AS reports_to_role_name,
+            (SELECT COUNT(*) FROM users u WHERE u.role_id = r.id) AS user_count
+     FROM roles r
+     LEFT JOIN roles pr ON pr.id = r.reports_to_role_id
+     ORDER BY r.team ASC, r.level DESC, r.name ASC`,
+    [],
+    conn
+  );
   return rows.map(formatRoleRow);
 }
 
-/**
- * Checks whether changing `targetRoleId`'s parent to `newParentRoleId`
- * leaves any users holding `targetRoleId` with an invalid reporting_to_id.
- */
-function findBrokenUsersForRoleParentChange(db, targetRoleId, newParentRoleId) {
-  const users = db
-    .prepare(
-      `SELECT u.id, u.name, u.email, u.reporting_to_id, m.name AS reporting_to_name, m.role_id AS manager_role_id
-       FROM users u
-       LEFT JOIN users m ON m.id = u.reporting_to_id
-       WHERE u.role_id = ?`
-    )
-    .all(targetRoleId);
+async function findBrokenUsersForRoleParentChange(targetRoleId, newParentRoleId, conn = null) {
+  const users = await query(
+    `SELECT u.id, u.name, u.email, u.reporting_to_id, m.name AS reporting_to_name, m.role_id AS manager_role_id
+     FROM users u
+     LEFT JOIN users m ON m.id = u.reporting_to_id
+     WHERE u.role_id = ?`,
+    [targetRoleId],
+    conn
+  );
 
   if (users.length === 0) return { affectedUsers: [], candidateManagers: [] };
 
   const affectedUsers = users.filter((u) => {
-    if (!newParentRoleId) {
-      return u.reporting_to_id !== null;
-    }
+    if (!newParentRoleId) return u.reporting_to_id !== null;
     return u.manager_role_id !== newParentRoleId;
   });
 
   if (affectedUsers.length === 0) return { affectedUsers: [], candidateManagers: [] };
 
   const candidateManagers = newParentRoleId
-    ? db
-        .prepare(
-          `SELECT u.id, u.name, u.email, r.name AS role_name
-           FROM users u
-           JOIN roles r ON r.id = u.role_id
-           WHERE u.role_id = ? AND u.is_active = 1
-           ORDER BY u.name ASC`
-        )
-        .all(newParentRoleId)
+    ? await query(
+        `SELECT u.id, u.name, u.email, r.name AS role_name
+         FROM users u
+         JOIN roles r ON r.id = u.role_id
+         WHERE u.role_id = ? AND u.is_active = 1
+         ORDER BY u.name ASC`,
+        [newParentRoleId],
+        conn
+      )
     : [];
 
   return { affectedUsers, candidateManagers };
 }
 
-function applyManagerReassignments(db, affectedUsers, newParentRoleId, reassignments = {}) {
-  const updateStmt = db.prepare(
-    "UPDATE users SET reporting_to_id = ?, updated_at = datetime('now') WHERE id = ?"
-  );
-
+async function applyManagerReassignments(affectedUsers, newParentRoleId, reassignments = {}, conn = null) {
   for (const user of affectedUsers) {
     if (!newParentRoleId) {
-      updateStmt.run(null, user.id);
+      await execute('UPDATE users SET reporting_to_id = NULL, updated_at = NOW() WHERE id = ?', [user.id], conn);
       continue;
     }
 
@@ -92,9 +83,7 @@ function applyManagerReassignments(db, affectedUsers, newParentRoleId, reassignm
       };
     }
 
-    const mgr = db
-      .prepare('SELECT id, role_id FROM users WHERE id = ?')
-      .get(assignedManagerId);
+    const mgr = await queryOne('SELECT id, role_id FROM users WHERE id = ?', [assignedManagerId], conn);
     if (!mgr || mgr.role_id !== newParentRoleId) {
       return {
         error: `Invalid manager reassignment for "${user.name}". Manager must hold the new parent role.`,
@@ -103,259 +92,285 @@ function applyManagerReassignments(db, affectedUsers, newParentRoleId, reassignm
     if (mgr.id === user.id) {
       return { error: `User "${user.name}" cannot report to themselves.` };
     }
-    updateStmt.run(mgr.id, user.id);
+    await execute('UPDATE users SET reporting_to_id = ?, updated_at = NOW() WHERE id = ?', [mgr.id, user.id], conn);
   }
   return { ok: true };
 }
 
 router.use(requireAuth);
 
-router.get('/', (req, res) => {
-  const db = getDb();
-  const items = getAllRolesFormatted(db);
-  res.json({ items });
-});
+router.get(
+  '/',
+  asyncHandler(async (req, res) => {
+    const items = await getAllRolesFormatted();
+    res.json({ items });
+  })
+);
 
-router.get('/tree', (req, res) => {
-  const db = getDb();
-  const roles = getAllRolesFormatted(db);
-  const byId = new Map(roles.map((r) => [r.id, { ...r, children: [] }]));
-  const roots = [];
+router.get(
+  '/tree',
+  asyncHandler(async (req, res) => {
+    const roles = await getAllRolesFormatted();
+    const byId = new Map(roles.map((r) => [r.id, { ...r, children: [] }]));
+    const roots = [];
 
-  for (const node of byId.values()) {
-    if (node.reportsToRoleId && byId.has(node.reportsToRoleId)) {
-      byId.get(node.reportsToRoleId).children.push(node);
-    } else {
-      roots.push(node);
+    for (const node of byId.values()) {
+      if (node.reportsToRoleId && byId.has(node.reportsToRoleId)) {
+        byId.get(node.reportsToRoleId).children.push(node);
+      } else {
+        roots.push(node);
+      }
     }
-  }
 
-  res.json({ roots, flat: roles });
-});
+    res.json({ roots, flat: roles });
+  })
+);
 
-router.post('/', requireAdmin, (req, res) => {
-  const db = getDb();
-  const name = String(req.body?.name || '').trim();
-  const team = String(req.body?.team || '').trim();
-  const reportsToRoleId = req.body?.reportsToRoleId ? Number(req.body.reportsToRoleId) : null;
-  const isAdmin = req.body?.isAdmin ? 1 : 0;
-  const isHr = req.body?.isHr ? 1 : 0;
-  const reparentChildRoleIds = Array.isArray(req.body?.reparentChildRoleIds)
-    ? req.body.reparentChildRoleIds.map(Number).filter(Boolean)
-    : [];
-  const reassignments = req.body?.reassignments || {};
+router.post(
+  '/',
+  requireAdmin,
+  asyncHandler(async (req, res) => {
+    const name = String(req.body?.name || '').trim();
+    const team = String(req.body?.team || '').trim();
+    const reportsToRoleId = req.body?.reportsToRoleId ? Number(req.body.reportsToRoleId) : null;
+    const isAdmin = req.body?.isAdmin ? 1 : 0;
+    const isHr = req.body?.isHr ? 1 : 0;
+    const reparentChildRoleIds = Array.isArray(req.body?.reparentChildRoleIds)
+      ? req.body.reparentChildRoleIds.map(Number).filter(Boolean)
+      : [];
+    const reassignments = req.body?.reassignments || {};
 
-  if (!name) return res.status(400).json({ error: 'Role name is required.' });
-  if (!['Sales', 'Operation', 'System'].includes(team)) {
-    return res.status(400).json({ error: 'Team must be Sales, Operation, or System.' });
-  }
+    if (!name) return res.status(400).json({ error: 'Role name is required.' });
+    if (!['Sales', 'Operation', 'System'].includes(team)) {
+      return res.status(400).json({ error: 'Team must be Sales, Operation, or System.' });
+    }
 
-  const dup = db.prepare('SELECT id FROM roles WHERE LOWER(name) = LOWER(?)').get(name);
-  if (dup) return res.status(409).json({ error: `Role "${name}" already exists.` });
+    const dup = await queryOne('SELECT id FROM roles WHERE LOWER(name) = LOWER(?)', [name]);
+    if (dup) return res.status(409).json({ error: `Role "${name}" already exists.` });
 
-  if (reportsToRoleId) {
-    const parent = db.prepare('SELECT id FROM roles WHERE id = ?').get(reportsToRoleId);
-    if (!parent) return res.status(400).json({ error: 'Selected parent role does not exist.' });
-  }
+    if (reportsToRoleId) {
+      const parent = await queryOne('SELECT id FROM roles WHERE id = ?', [reportsToRoleId]);
+      if (!parent) return res.status(400).json({ error: 'Selected parent role does not exist.' });
+    }
 
-  db.exec('BEGIN');
-  try {
-    const insertRes = db
-      .prepare(
+    const txResult = await withTransaction(async (conn) => {
+      const insertRes = await execute(
         `INSERT INTO roles (name, team, reports_to_role_id, level, is_admin, is_hr, is_active)
-         VALUES (?, ?, ?, 1, ?, ?, 1)`
-      )
-      .run(name, team, reportsToRoleId, isAdmin, isHr);
-
-    const newRoleId = Number(insertRes.lastInsertRowid);
-
-    // Optional insertion between existing roles: move selected child roles to report to this new role
-    for (const childRoleId of reparentChildRoleIds) {
-      if (childRoleId === newRoleId || childRoleId === reportsToRoleId) continue;
-
-      const { affectedUsers, candidateManagers } = findBrokenUsersForRoleParentChange(
-        db,
-        childRoleId,
-        newRoleId
+         VALUES (?, ?, ?, 1, ?, ?, 1)`,
+        [name, team, reportsToRoleId, isAdmin, isHr],
+        conn
       );
+      const newRoleId = insertRes.insertId;
 
-      if (affectedUsers.length > 0) {
-        const applied = applyManagerReassignments(db, affectedUsers, newRoleId, reassignments);
-        if (applied.error) {
-          db.exec('ROLLBACK');
-          const childRole = db.prepare('SELECT id, name FROM roles WHERE id = ?').get(childRoleId);
-          return res.status(409).json({
-            code: 'REASSIGNMENT_REQUIRED',
-            error: `Moving "${childRole?.name}" under "${name}" affects ${affectedUsers.length} user(s) whose Reporting To must be updated.`,
-            affectedRole: childRole,
-            affectedUsers,
-            candidateManagers,
-          });
+      for (const childRoleId of reparentChildRoleIds) {
+        if (childRoleId === newRoleId || childRoleId === reportsToRoleId) continue;
+
+        const { affectedUsers, candidateManagers } = await findBrokenUsersForRoleParentChange(
+          childRoleId,
+          newRoleId,
+          conn
+        );
+
+        if (affectedUsers.length > 0) {
+          const applied = await applyManagerReassignments(affectedUsers, newRoleId, reassignments, conn);
+          if (applied.error) {
+            const childRole = await queryOne('SELECT id, name FROM roles WHERE id = ?', [childRoleId], conn);
+            const conflictErr = new Error(
+              `Moving "${childRole?.name}" under "${name}" affects ${affectedUsers.length} user(s) whose Reporting To must be updated.`
+            );
+            conflictErr.statusCode = 409;
+            conflictErr.payload = {
+              code: 'REASSIGNMENT_REQUIRED',
+              error: conflictErr.message,
+              affectedRole: childRole,
+              affectedUsers,
+              candidateManagers,
+            };
+            throw conflictErr;
+          }
         }
+
+        await execute(
+          'UPDATE roles SET reports_to_role_id = ?, updated_at = NOW() WHERE id = ?',
+          [newRoleId, childRoleId],
+          conn
+        );
       }
 
-      db.prepare("UPDATE roles SET reports_to_role_id = ?, updated_at = datetime('now') WHERE id = ?").run(
-        newRoleId,
-        childRoleId
-      );
+      await recomputeRoleLevels(conn);
+      const roles = await getAllRolesFormatted(conn);
+      return { newRoleId, roles };
+    }).catch((err) => {
+      if (err.statusCode === 409) return { conflict: err.payload };
+      throw err;
+    });
+
+    if (txResult.conflict) {
+      return res.status(409).json(txResult.conflict);
     }
 
-    recomputeRoleLevels(db);
-    db.exec('COMMIT');
-
-    const roles = getAllRolesFormatted(db);
-    const created = roles.find((r) => r.id === newRoleId);
+    const created = txResult.roles.find((r) => r.id === txResult.newRoleId);
     res.status(201).json({
       message: `Role "${name}" created (Level ${created.level}). Hierarchy levels updated automatically.`,
       role: created,
-      roles,
+      roles: txResult.roles,
     });
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
-});
+  })
+);
 
-router.put('/:id', requireAdmin, (req, res) => {
-  const db = getDb();
-  const roleId = Number(req.params.id);
-  const existing = db.prepare('SELECT * FROM roles WHERE id = ?').get(roleId);
-  if (!existing) return res.status(404).json({ error: 'Role not found.' });
+router.put(
+  '/:id',
+  requireAdmin,
+  asyncHandler(async (req, res) => {
+    const roleId = Number(req.params.id);
+    const existing = await queryOne('SELECT * FROM roles WHERE id = ?', [roleId]);
+    if (!existing) return res.status(404).json({ error: 'Role not found.' });
 
-  const name = String(req.body?.name || '').trim();
-  const team = String(req.body?.team || '').trim();
-  const reportsToRoleId = req.body?.reportsToRoleId ? Number(req.body.reportsToRoleId) : null;
-  const isAdmin = req.body?.isAdmin ? 1 : 0;
-  const isHr = req.body?.isHr ? 1 : 0;
-  const reassignments = req.body?.reassignments || {};
+    const name = String(req.body?.name || '').trim();
+    const team = String(req.body?.team || '').trim();
+    const reportsToRoleId = req.body?.reportsToRoleId ? Number(req.body.reportsToRoleId) : null;
+    const isAdmin = req.body?.isAdmin ? 1 : 0;
+    const isHr = req.body?.isHr ? 1 : 0;
+    const reassignments = req.body?.reassignments || {};
 
-  if (!name) return res.status(400).json({ error: 'Role name is required.' });
-  if (!['Sales', 'Operation', 'System'].includes(team)) {
-    return res.status(400).json({ error: 'Team must be Sales, Operation, or System.' });
-  }
-
-  const dup = db
-    .prepare('SELECT id FROM roles WHERE LOWER(name) = LOWER(?) AND id != ?')
-    .get(name, roleId);
-  if (dup) return res.status(409).json({ error: `Role "${name}" already exists.` });
-
-  if (reportsToRoleId) {
-    const parent = db.prepare('SELECT id FROM roles WHERE id = ?').get(reportsToRoleId);
-    if (!parent) return res.status(400).json({ error: 'Selected parent role does not exist.' });
-    if (wouldCreateRoleCycle(db, roleId, reportsToRoleId)) {
-      return res.status(400).json({
-        error: 'Circular reporting hierarchy detected. A role cannot report to itself or its descendant.',
-      });
+    if (!name) return res.status(400).json({ error: 'Role name is required.' });
+    if (!['Sales', 'Operation', 'System'].includes(team)) {
+      return res.status(400).json({ error: 'Team must be Sales, Operation, or System.' });
     }
-  }
 
-  // Block changing team if users already hold this role
-  if (existing.team !== team) {
-    const count = db.prepare('SELECT COUNT(*) AS cnt FROM users WHERE role_id = ?').get(roleId).cnt;
-    if (count > 0) {
-      return res.status(409).json({
-        error: `Cannot change team of "${existing.name}" while ${count} user(s) hold this role.`,
-      });
-    }
-  }
+    const dup = await queryOne('SELECT id FROM roles WHERE LOWER(name) = LOWER(?) AND id != ?', [name, roleId]);
+    if (dup) return res.status(409).json({ error: `Role "${name}" already exists.` });
 
-  db.exec('BEGIN');
-  try {
-    // Rule: Changing a role's parent while users hold it must block or force reassignment of Reporting to
-    if (existing.reports_to_role_id !== reportsToRoleId) {
-      const { affectedUsers, candidateManagers } = findBrokenUsersForRoleParentChange(
-        db,
-        roleId,
-        reportsToRoleId
-      );
-
-      if (affectedUsers.length > 0) {
-        if (reportsToRoleId && candidateManagers.length === 0) {
-          db.exec('ROLLBACK');
-          const parentRole = db.prepare('SELECT name FROM roles WHERE id = ?').get(reportsToRoleId);
-          return res.status(409).json({
-            code: 'NO_PARENT_MANAGERS',
-            error: `Cannot change parent role of "${existing.name}" to "${parentRole?.name}": ${affectedUsers.length} user(s) hold "${existing.name}", and there are no active users holding "${parentRole?.name}" to reassign them to.`,
-            affectedUsers,
-          });
-        }
-
-        const applied = applyManagerReassignments(
-          db,
-          affectedUsers,
-          reportsToRoleId,
-          reassignments
-        );
-        if (applied.error) {
-          db.exec('ROLLBACK');
-          return res.status(409).json({
-            code: 'REASSIGNMENT_REQUIRED',
-            error: `Changing "${existing.name}"'s parent role affects ${affectedUsers.length} user(s). Reassign their Reporting To manager to preserve valid reporting lines.`,
-            affectedUsers,
-            candidateManagers,
-          });
-        }
+    if (reportsToRoleId) {
+      const parent = await queryOne('SELECT id FROM roles WHERE id = ?', [reportsToRoleId]);
+      if (!parent) return res.status(400).json({ error: 'Selected parent role does not exist.' });
+      if (await wouldCreateRoleCycle(roleId, reportsToRoleId)) {
+        return res.status(400).json({
+          error: 'Circular reporting hierarchy detected. A role cannot report to itself or its descendant.',
+        });
       }
     }
 
-    db.prepare(
-      `UPDATE roles
-       SET name = ?, team = ?, reports_to_role_id = ?, is_admin = ?, is_hr = ?, updated_at = datetime('now')
-       WHERE id = ?`
-    ).run(name, team, reportsToRoleId, isAdmin, isHr, roleId);
+    if (existing.team !== team) {
+      const countRow = await queryOne('SELECT COUNT(*) AS cnt FROM users WHERE role_id = ?', [roleId]);
+      if (Number(countRow.cnt) > 0) {
+        return res.status(409).json({
+          error: `Cannot change team of "${existing.name}" while ${countRow.cnt} user(s) hold this role.`,
+        });
+      }
+    }
 
-    recomputeRoleLevels(db);
-    db.exec('COMMIT');
+    const txResult = await withTransaction(async (conn) => {
+      if (existing.reports_to_role_id !== reportsToRoleId) {
+        const { affectedUsers, candidateManagers } = await findBrokenUsersForRoleParentChange(
+          roleId,
+          reportsToRoleId,
+          conn
+        );
 
-    const roles = getAllRolesFormatted(db);
-    const updated = roles.find((r) => r.id === roleId);
+        if (affectedUsers.length > 0) {
+          if (reportsToRoleId && candidateManagers.length === 0) {
+            const parentRole = await queryOne('SELECT name FROM roles WHERE id = ?', [reportsToRoleId], conn);
+            const conflictErr = new Error(
+              `Cannot change parent role of "${existing.name}" to "${parentRole?.name}": ${affectedUsers.length} user(s) hold "${existing.name}", and there are no active users holding "${parentRole?.name}" to reassign them to.`
+            );
+            conflictErr.statusCode = 409;
+            conflictErr.payload = {
+              code: 'NO_PARENT_MANAGERS',
+              error: conflictErr.message,
+              affectedUsers,
+            };
+            throw conflictErr;
+          }
+
+          const applied = await applyManagerReassignments(
+            affectedUsers,
+            reportsToRoleId,
+            reassignments,
+            conn
+          );
+          if (applied.error) {
+            const conflictErr = new Error(
+              `Changing "${existing.name}"'s parent role affects ${affectedUsers.length} user(s). Reassign their Reporting To manager to preserve valid reporting lines.`
+            );
+            conflictErr.statusCode = 409;
+            conflictErr.payload = {
+              code: 'REASSIGNMENT_REQUIRED',
+              error: conflictErr.message,
+              affectedUsers,
+              candidateManagers,
+            };
+            throw conflictErr;
+          }
+        }
+      }
+
+      await execute(
+        `UPDATE roles
+         SET name = ?, team = ?, reports_to_role_id = ?, is_admin = ?, is_hr = ?, updated_at = NOW()
+         WHERE id = ?`,
+        [name, team, reportsToRoleId, isAdmin, isHr, roleId],
+        conn
+      );
+
+      await recomputeRoleLevels(conn);
+      const roles = await getAllRolesFormatted(conn);
+      return { roles };
+    }).catch((err) => {
+      if (err.statusCode === 409) return { conflict: err.payload };
+      throw err;
+    });
+
+    if (txResult.conflict) {
+      return res.status(409).json(txResult.conflict);
+    }
+
+    const updated = txResult.roles.find((r) => r.id === roleId);
     res.json({
       message: `Role "${name}" updated. Hierarchy levels recalculated.`,
       role: updated,
-      roles,
+      roles: txResult.roles,
     });
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
-});
+  })
+);
 
-router.patch('/:id/status', requireAdmin, (req, res) => {
-  const db = getDb();
-  const roleId = Number(req.params.id);
-  const existing = db.prepare('SELECT * FROM roles WHERE id = ?').get(roleId);
-  if (!existing) return res.status(404).json({ error: 'Role not found.' });
+router.patch(
+  '/:id/status',
+  requireAdmin,
+  asyncHandler(async (req, res) => {
+    const roleId = Number(req.params.id);
+    const existing = await queryOne('SELECT * FROM roles WHERE id = ?', [roleId]);
+    if (!existing) return res.status(404).json({ error: 'Role not found.' });
 
-  const nextActive = req.body?.isActive ? 1 : 0;
-  if (!nextActive) {
-    const mappedUsers = db
-      .prepare('SELECT id, name, email FROM users WHERE role_id = ? AND is_active = 1')
-      .all(roleId);
-    if (mappedUsers.length > 0) {
-      return res.status(409).json({
-        error: `Cannot deactivate role "${existing.name}" while ${mappedUsers.length} active user(s) hold it.`,
-        blockingUsers: mappedUsers,
-      });
+    const nextActive = req.body?.isActive ? 1 : 0;
+    if (!nextActive) {
+      const mappedUsers = await query(
+        'SELECT id, name, email FROM users WHERE role_id = ? AND is_active = 1',
+        [roleId]
+      );
+      if (mappedUsers.length > 0) {
+        return res.status(409).json({
+          error: `Cannot deactivate role "${existing.name}" while ${mappedUsers.length} active user(s) hold it.`,
+          blockingUsers: mappedUsers,
+        });
+      }
+      const childRoles = await query(
+        'SELECT id, name FROM roles WHERE reports_to_role_id = ? AND is_active = 1',
+        [roleId]
+      );
+      if (childRoles.length > 0) {
+        return res.status(409).json({
+          error: `Cannot deactivate role "${existing.name}" while active child role(s) report to it.`,
+          blockingRoles: childRoles,
+        });
+      }
     }
-    const childRoles = db
-      .prepare('SELECT id, name FROM roles WHERE reports_to_role_id = ? AND is_active = 1')
-      .all(roleId);
-    if (childRoles.length > 0) {
-      return res.status(409).json({
-        error: `Cannot deactivate role "${existing.name}" while active child role(s) report to it.`,
-        blockingRoles: childRoles,
-      });
-    }
-  }
 
-  db.prepare("UPDATE roles SET is_active = ?, updated_at = datetime('now') WHERE id = ?").run(
-    nextActive,
-    roleId
-  );
-  res.json({
-    message: `Role "${existing.name}" ${nextActive ? 'activated' : 'deactivated'}.`,
-  });
-});
+    await execute('UPDATE roles SET is_active = ?, updated_at = NOW() WHERE id = ?', [nextActive, roleId]);
+    res.json({
+      message: `Role "${existing.name}" ${nextActive ? 'activated' : 'deactivated'}.`,
+    });
+  })
+);
 
 module.exports = router;
-
