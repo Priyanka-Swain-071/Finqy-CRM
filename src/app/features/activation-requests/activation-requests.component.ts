@@ -223,7 +223,7 @@ export class ActivationRequestsComponent implements OnInit {
       await this.auth.refreshMe();
     } catch (err: unknown) {
       const msg = (err as { error?: { error?: string } })?.error?.error || 'Request failed.';
-      this.toast.error('Blocked', msg);
+      this.toast.error('Request Blocked', msg);
     } finally {
       this.saving.set(false);
     }

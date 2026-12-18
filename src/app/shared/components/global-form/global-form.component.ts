@@ -211,10 +211,10 @@ export class GlobalFormComponent implements OnChanges, OnDestroy {
     if (errors['required']) return `${field.label} is required.`;
     if (errors['email']) return 'Please enter a valid email address.';
     if (errors['minlength']) {
-      return `Must be at least ${errors['minlength'].requiredLength} characters.`;
+      return `${field.label} must be at least ${errors['minlength'].requiredLength} characters.`;
     }
     if (errors['maxlength']) {
-      return `Cannot exceed ${errors['maxlength'].requiredLength} characters.`;
+      return `${field.label} cannot exceed ${errors['maxlength'].requiredLength} characters.`;
     }
     if (errors['pattern']) {
       if (field.patternMessage) return field.patternMessage;
@@ -371,14 +371,17 @@ export class GlobalFormComponent implements OnChanges, OnDestroy {
     this.syncDynamicFieldStates();
     if (this.form.invalid) {
       this.form.markAllAsTouched();
-      const firstInvalid = this.fields().find((f) => {
+      const invalidFields = this.fields().filter((f) => {
         if (this.isHidden(f)) return false;
         const c = this.form.get(f.key);
         return Boolean(c && c.invalid);
       });
-      const msg = firstInvalid
-        ? `${firstInvalid.label}: ${this.getErrorMessage(firstInvalid)}`
-        : 'Please fill in all required fields before submitting.';
+      const msg =
+        invalidFields.length === 1
+          ? this.getErrorMessage(invalidFields[0])
+          : invalidFields.length > 1
+            ? `Please fix the ${invalidFields.length} highlighted fields before submitting.`
+            : 'Please fill in all required fields before submitting.';
       this.toast.error('Validation Error', msg);
       return;
     }

@@ -17,32 +17,32 @@
   background: currentColor;
 }
 .badge-success {
-  background: #ecfdf5;
-  color: #047857;
-  border-color: #a7f3d0;
+  background: var(--success-soft);
+  color: var(--success-text);
+  border-color: var(--success-border);
 }
 .badge-danger {
-  background: #fef2f2;
-  color: #b91c1c;
-  border-color: #fecaca;
+  background: var(--danger-soft);
+  color: var(--danger-text);
+  border-color: var(--danger-border);
 }
 .badge-warning {
-  background: #fffbeb;
-  color: #b45309;
-  border-color: #fde68a;
+  background: var(--warning-soft);
+  color: var(--warning-text);
+  border-color: var(--warning-border);
 }
 .badge-info {
-  background: #e0f2fe;
-  color: #0369a1;
-  border-color: #bae6fd;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  border-color: var(--accent-border);
 }
 .badge-primary {
-  background: #eef2ff;
-  color: #4338ca;
-  border-color: #c7d2fe;
+  background: var(--primary-soft);
+  color: var(--primary-text);
+  border-color: var(--primary-border);
 }
 .badge-neutral {
-  background: #f1f5f9;
-  color: #475569;
-  border-color: #cbd5e1;
+  background: var(--neutral-soft);
+  color: var(--neutral-text);
+  border-color: var(--neutral-border);
 }

@@ -31,7 +31,9 @@ export type IconName =
   | 'refresh'
   | 'sparkles'
   | 'filter'
-  | 'clock';
+  | 'clock'
+  | 'sun'
+  | 'moon';
 
 @Component({
   selector: 'app-icon',

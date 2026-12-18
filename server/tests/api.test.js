@@ -890,6 +890,14 @@ test('14. Switch Persona scoping & Lead Visibility Operation role ordering', asy
   assert.ok(!rhEmails.includes('bh@company.com'));
   assert.ok(!rhEmails.includes('zh@company.com'));
 
+  // TM and Operational roles (e.g. PDD, RTO) are blocked from Switch Persona
+  const tm1Login = await login('tm1@company.com');
+  const pddWest = await login('pdd.west@company.com');
+  const rtoWest = await login('rto.west@company.com');
+  assert.equal((await api('GET', '/api/auth/demo-accounts', null, tm1Login.token)).status, 403);
+  assert.equal((await api('GET', '/api/auth/demo-accounts', null, pddWest.token)).status, 403);
+  assert.equal((await api('GET', '/api/auth/demo-accounts', null, rtoWest.token)).status, 403);
+
   // Verify Lead Visibility operation list order: RTO -> PDD -> Deputy Checker -> Checker -> Finance
   const tm1 = adminPersonas.data.accounts.find((a) => a.email === 'tm1@company.com');
   const lookup = await api('GET', `/api/leads/visibility-lookup/${tm1.id}`, null, admin.token);

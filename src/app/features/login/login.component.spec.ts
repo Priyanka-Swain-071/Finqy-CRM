@@ -25,6 +25,7 @@ describe('LoginComponent', () => {
           provide: AuthService,
           useValue: {
             isLoggedIn: isLoggedInSig,
+            currentUser: signal(null),
             login: loginSpy,
           },
         },

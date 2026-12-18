@@ -56,6 +56,18 @@ router.get(
   '/demo-accounts',
   requireAuth,
   asyncHandler(async (req, res) => {
+    const isFullAccess =
+      Boolean(req.user.isAdmin) ||
+      Boolean(req.user.isHr) ||
+      String(req.user.roleName || '').trim().toUpperCase() === 'BH';
+
+    const isSalesManager = req.user.team === 'Sales' && Number(req.user.roleLevel || 0) > 1;
+    if (!isFullAccess && !isSalesManager) {
+      return res.status(403).json({
+        error: 'Switch Persona is only available to Admin, HR, and Sales managers with reporting teams.',
+      });
+    }
+
     const rows = await query(
       `SELECT u.id, u.name, u.email, u.is_active,
               r.name AS role_name, r.team, r.is_admin, r.is_hr,
@@ -67,13 +79,8 @@ router.get(
        ORDER BY r.is_admin DESC, r.is_hr DESC, r.team ASC, r.level DESC, u.id ASC`
     );
 
-    const canSeeAll =
-      Boolean(req.user.isAdmin) ||
-      Boolean(req.user.isHr) ||
-      String(req.user.roleName || '').trim().toUpperCase() === 'BH';
-
     let scopedRows = rows;
-    if (!canSeeAll) {
+    if (!isFullAccess) {
       const allowedIds = await getDownlineUserIds(req.user.id, true);
       scopedRows = rows.filter((r) => allowedIds.has(r.id));
     }

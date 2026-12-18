@@ -54,7 +54,7 @@
 
 .blocking-panel {
   margin-top: 18px;
-  background: #fff5f5;
+  background: var(--danger-soft);
   border: 1px solid var(--danger-border);
   border-radius: var(--radius-md);
   padding: 12px;
@@ -83,9 +83,9 @@
   justify-content: space-between;
   gap: 10px;
   padding: 8px 10px;
-  background: #ffffff;
+  background: var(--bg-surface);
   border-radius: 8px;
-  border: 1px solid #fee2e2;
+  border: 1px solid var(--danger-border);
 }
 
 .user-name {

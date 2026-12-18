@@ -5,6 +5,7 @@ import { of } from 'rxjs';
 import { ShellComponent } from './shell.component';
 import { AuthService } from '../core/services/auth.service';
 import { ApiService } from '../core/services/api.service';
+import { ModalService } from '../core/services/modal.service';
 import { ToastService } from '../core/services/toast.service';
 import { AuthUser, DemoAccount } from '../core/models/types';
 
@@ -21,6 +22,7 @@ describe('ShellComponent', () => {
     logout: jasmine.Spy;
   };
   let apiSpy: jasmine.SpyObj<ApiService>;
+  let modalSpy: jasmine.SpyObj<ModalService>;
   let toastSpy: jasmine.SpyObj<ToastService>;
   let router: Router;
 
@@ -93,6 +95,9 @@ describe('ShellComponent', () => {
     apiSpy.markAllNotificationsRead.and.resolveTo({ message: 'OK' });
     apiSpy.markNotificationRead.and.resolveTo({ message: 'OK' });
 
+    modalSpy = jasmine.createSpyObj<ModalService>('ModalService', ['confirm', 'alertBlocking', 'close']);
+    modalSpy.confirm.and.resolveTo(true);
+
     toastSpy = jasmine.createSpyObj<ToastService>('ToastService', ['info', 'error', 'success', 'warning']);
 
     await TestBed.configureTestingModule({
@@ -101,6 +106,7 @@ describe('ShellComponent', () => {
         provideRouter([]),
         { provide: AuthService, useValue: authMock },
         { provide: ApiService, useValue: apiSpy },
+        { provide: ModalService, useValue: modalSpy },
         { provide: ToastService, useValue: toastSpy },
       ],
     }).compileComponents();
@@ -150,9 +156,16 @@ describe('ShellComponent', () => {
     expect(navSpy).toHaveBeenCalledWith(['/activation-requests']);
   });
 
-  it('should call auth.logout and show toast on logout()', () => {
+  it('should confirm via dialog before calling auth.logout on logout()', async () => {
+    modalSpy.confirm.and.resolveTo(false);
     const fixture = TestBed.createComponent(ShellComponent);
-    fixture.componentInstance.logout();
+    await fixture.componentInstance.logout();
+
+    expect(modalSpy.confirm).toHaveBeenCalled();
+    expect(authMock.logout).not.toHaveBeenCalled();
+
+    modalSpy.confirm.and.resolveTo(true);
+    await fixture.componentInstance.logout();
 
     expect(authMock.logout).toHaveBeenCalledWith(true);
     expect(toastSpy.info).toHaveBeenCalled();
@@ -190,5 +203,66 @@ describe('ShellComponent', () => {
     expect(authMock.login).toHaveBeenCalledWith('rh1@company.com', 'Password@123');
     expect(authMock.getDemoAccounts).toHaveBeenCalled();
     expect(comp.demoAccounts()).toEqual([rhAccount]);
+  });
+
+  it('should hide Switch Persona dropdown for TM and Operation roles, and show for Admin/HR/Sales managers with reports', () => {
+    const fixture = TestBed.createComponent(ShellComponent);
+    const comp = fixture.componentInstance;
+
+    // Admin sees it
+    expect(comp.canShowPersonaSwitcher()).toBeTrue();
+
+    // TM (Sales level 1) does not see it
+    authMock.currentUser.set({
+      ...authMock.currentUser()!,
+      id: 8,
+      roleName: 'TM',
+      team: 'Sales',
+      roleLevel: 1,
+      isAdmin: false,
+      isHr: false,
+    });
+    expect(comp.canShowPersonaSwitcher()).toBeFalse();
+
+    // Operation manager (PDD, level 2) does not see it
+    authMock.currentUser.set({
+      ...authMock.currentUser()!,
+      id: 12,
+      roleName: 'PDD',
+      team: 'Operation',
+      roleLevel: 2,
+      isAdmin: false,
+      isHr: false,
+    });
+    expect(comp.canShowPersonaSwitcher()).toBeFalse();
+
+    // Sales manager (AM, level 2) sees it only when they have an active report
+    authMock.currentUser.set({
+      ...authMock.currentUser()!,
+      id: 6,
+      roleName: 'AM',
+      team: 'Sales',
+      roleLevel: 2,
+      isAdmin: false,
+      isHr: false,
+    });
+    comp.demoAccounts.set([]);
+    expect(comp.canShowPersonaSwitcher()).toBeFalse();
+
+    comp.demoAccounts.set([
+      {
+        id: 8,
+        name: 'TM1',
+        email: 'tm1@company.com',
+        isActive: true,
+        roleName: 'TM',
+        team: 'Sales',
+        isAdmin: false,
+        isHr: false,
+        cityName: 'Mumbai',
+        locationName: null,
+      },
+    ]);
+    expect(comp.canShowPersonaSwitcher()).toBeTrue();
   });
 });

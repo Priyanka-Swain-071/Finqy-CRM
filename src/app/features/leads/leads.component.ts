@@ -105,7 +105,13 @@ export class LeadsComponent implements OnInit {
   ];
 
   readonly leadFields = computed<GlobalFormField[]>(() => [
-    { key: 'customerName', label: 'Customer / Dealer Name', type: 'text', required: true },
+    {
+      key: 'customerName',
+      label: 'Customer / Dealer Name',
+      type: 'text',
+      required: true,
+      placeholder: 'e.g. Ramesh Gupta',
+    },
     {
       key: 'customerPhone',
       label: 'Customer Mobile Number',
@@ -127,8 +133,20 @@ export class LeadsComponent implements OnInit {
       patternMessage: 'Enter a valid vehicle registration number (4–20 alphanumeric characters).',
       hint: 'Must be unique across all leads.',
     },
-    { key: 'productName', label: 'Vehicle / Loan Product', type: 'text', required: true },
-    { key: 'amount', label: 'Amount (INR)', type: 'number', required: true },
+    {
+      key: 'productName',
+      label: 'Vehicle / Loan Product',
+      type: 'text',
+      required: true,
+      placeholder: 'e.g. Commercial Fleet Loan',
+    },
+    {
+      key: 'amount',
+      label: 'Amount (INR)',
+      type: 'number',
+      required: true,
+      placeholder: 'e.g. 750000',
+    },
     {
       key: 'stage',
       label: 'Sales Stage',
@@ -363,7 +381,7 @@ export class LeadsComponent implements OnInit {
     } catch (err: unknown) {
       const httpErr = err as { status?: number; error?: { error?: string } };
       const msg = httpErr?.error?.error || 'Could not save lead.';
-      this.toast.error(httpErr?.status === 409 ? 'Duplicate Vehicle Number' : 'Failed', msg);
+      this.toast.error(httpErr?.status === 409 ? 'Duplicate Vehicle Number' : 'Save Failed', msg);
     } finally {
       this.saving.set(false);
     }

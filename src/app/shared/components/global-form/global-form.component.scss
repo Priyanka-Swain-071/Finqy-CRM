@@ -45,9 +45,10 @@
 
 .field-input {
   width: 100%;
-  padding: 10px 12px;
+  height: var(--control-height);
+  padding: 0 12px;
   font-family: var(--font-sans);
-  font-size: 0.875rem;
+  font-size: var(--control-font);
   color: var(--text-main);
   background: var(--bg-surface);
   border: 1px solid var(--border-strong);
@@ -76,8 +77,10 @@
 }
 
 .field-textarea {
+  height: auto;
+  padding: 10px 12px;
   resize: vertical;
-  min-height: 82px;
+  min-height: 84px;
 }
 
 .password-wrap {
@@ -192,7 +195,7 @@
   padding: 10px;
   max-height: 224px;
   overflow-y: auto;
-  background: #fcfdff;
+  background: var(--bg-subtle);
 }
 
 .ms-grid {
@@ -227,7 +230,7 @@
   &.checked {
     background: var(--primary-soft);
     border-color: var(--primary);
-    box-shadow: 0 0 0 1px rgba(79, 70, 229, 0.15);
+    box-shadow: 0 0 0 1px var(--primary-ring);
   }
 }
 
@@ -275,21 +278,21 @@
   flex-shrink: 0;
 
   &[data-team='Sales'] {
-    background: #eef2ff;
-    border-color: #c7d2fe;
-    color: #4338ca;
+    background: var(--primary-soft);
+    border-color: var(--primary-border);
+    color: var(--primary-text);
   }
 
   &[data-team='Operation'] {
-    background: #e0f2fe;
-    border-color: #bae6fd;
-    color: #0369a1;
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+    color: var(--accent-text);
   }
 
   &[data-team='System'] {
-    background: #f1f5f9;
-    border-color: #cbd5e1;
-    color: #475569;
+    background: var(--neutral-soft);
+    border-color: var(--neutral-border);
+    color: var(--neutral-text);
   }
 }
 
@@ -342,7 +345,7 @@
   }
 
   tbody tr:hover {
-    background: #fafbff;
+    background: var(--bg-hover);
   }
 
   tr:last-child td {

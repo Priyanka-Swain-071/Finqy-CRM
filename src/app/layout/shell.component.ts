@@ -5,6 +5,8 @@ import { BehaviorSubject, of } from 'rxjs';
 import { catchError, map, shareReplay, switchMap, tap } from 'rxjs/operators';
 import { AuthService } from '../core/services/auth.service';
 import { ApiService } from '../core/services/api.service';
+import { ModalService } from '../core/services/modal.service';
+import { ThemeService } from '../core/services/theme.service';
 import { ToastService } from '../core/services/toast.service';
 import { debouncedSignal } from '../core/utils/reactive.utils';
 import { DemoAccount, NotificationItem } from '../core/models/types';
@@ -28,7 +30,9 @@ interface NavItem {
 })
 export class ShellComponent implements OnInit {
   readonly auth = inject(AuthService);
+  readonly theme = inject(ThemeService);
   private readonly api = inject(ApiService);
+  private readonly modal = inject(ModalService);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
 
@@ -50,6 +54,20 @@ export class ShellComponent implements OnInit {
     ),
     shareReplay({ bufferSize: 1, refCount: true })
   );
+
+  readonly canFetchPersonaAccounts = computed(() => {
+    const u = this.auth.currentUser();
+    if (!u) return false;
+    if (u.isAdmin || u.isHr) return true;
+    return u.team === 'Sales' && u.roleLevel > 1;
+  });
+
+  readonly canShowPersonaSwitcher = computed(() => {
+    const u = this.auth.currentUser();
+    if (!u || !this.canFetchPersonaAccounts()) return false;
+    if (u.isAdmin || u.isHr || u.roleName.trim().toUpperCase() === 'BH') return true;
+    return this.demoAccounts().some((a) => a.id !== u.id && a.isActive);
+  });
 
   readonly activeDemoAccounts = computed(() => {
     const active = this.demoAccounts().filter((a) => a.isActive);
@@ -96,11 +114,19 @@ export class ShellComponent implements OnInit {
 
   async ngOnInit(): Promise<void> {
     await this.auth.refreshMe();
+    await this.loadDemoAccountsIfAllowed();
+  }
+
+  private async loadDemoAccountsIfAllowed(): Promise<void> {
+    if (!this.canFetchPersonaAccounts()) {
+      this.demoAccounts.set([]);
+      return;
+    }
     try {
       const demo = await this.auth.getDemoAccounts();
       this.demoAccounts.set(demo.accounts);
     } catch {
-      // ignore
+      this.demoAccounts.set([]);
     }
   }
 
@@ -166,15 +192,12 @@ export class ShellComponent implements OnInit {
     try {
       const user = await this.auth.login(acc.email, 'Password@123');
       this.toast.info('Switched Session', `Signed in as ${user.name} (${user.roleName})`);
-      try {
-        const demo = await this.auth.getDemoAccounts();
-        this.demoAccounts.set(demo.accounts);
-      } catch {
-        this.demoAccounts.set([]);
-      }
-      // Reload current route cleanly
+      await this.loadDemoAccountsIfAllowed();
+      this.loadNotifications();
+      // Reload current route cleanly (bounce via a different route so Dashboard also refreshes)
       const url = this.router.url;
-      await this.router.navigateByUrl('/dashboard', { skipLocationChange: true });
+      const bounceUrl = url.startsWith('/dashboard') ? '/api-docs' : '/dashboard';
+      await this.router.navigateByUrl(bounceUrl, { skipLocationChange: true });
       await this.router.navigateByUrl(url);
     } catch (err: unknown) {
       const msg = (err as { error?: { error?: string } })?.error?.error || 'Could not switch user.';
@@ -182,7 +205,19 @@ export class ShellComponent implements OnInit {
     }
   }
 
-  logout(): void {
+  async logout(): Promise<void> {
+    const user = this.auth.currentUser();
+    const confirmed = await this.modal.confirm({
+      title: 'Sign out of NexusAdmin?',
+      message: user
+        ? `You are currently signed in as ${user.name} (${user.roleName}). You will need to sign in again to access the workspace.`
+        : 'You will need to sign in again to access the workspace.',
+      confirmText: 'Sign Out',
+      cancelText: 'Stay Signed In',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
+
     this.auth.logout(true);
     this.toast.info('Signed Out', 'You have been logged out securely.');
   }

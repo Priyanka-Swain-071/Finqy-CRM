@@ -13,7 +13,7 @@
   width: 42px;
   height: 42px;
   border-radius: 12px;
-  background: #fee2e2;
+  background: var(--danger-soft);
   color: var(--danger);
   display: flex;
   align-items: center;
@@ -22,7 +22,7 @@
 }
 .err-copy {
   flex: 1;
-  h3 { font-size: 0.95rem; color: #991b1b; }
+  h3 { font-size: 0.95rem; color: var(--danger-text); }
   p { margin: 3px 0 0; font-size: 0.85rem; color: #b91c1c; }
 }
 
@@ -74,7 +74,7 @@
   box-shadow: var(--shadow-xs);
 
   &.total {
-    background: linear-gradient(135deg, #eef2ff 0%, #ffffff 100%);
+    background: var(--hero-gradient);
     border-color: #c7d2fe;
   }
 }
@@ -92,13 +92,22 @@
   gap: 10px;
 }
 .f-input, .f-select {
-  padding: 8px 12px;
+  height: var(--control-height-sm);
+  padding: 0 12px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--bg-surface);
-  font-size: 0.84rem;
+  font-family: var(--font-sans);
+  font-size: var(--control-font-sm);
 }
-.f-input { flex: 1 1 220px; }
+.f-input { flex: 1 1 200px; min-width: 0; }
+.f-select { min-width: 0; }
+
+@media (max-width: 640px) {
+  .f-input, .f-select {
+    width: 100%;
+  }
+}
 
 .tree-container {
   display: flex;
@@ -152,7 +161,7 @@
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  background: linear-gradient(135deg, #4f46e5, #0ea5e9);
+  background: linear-gradient(135deg, #2563eb, #0ea5e9);
   color: #ffffff;
   display: flex;
   align-items: center;

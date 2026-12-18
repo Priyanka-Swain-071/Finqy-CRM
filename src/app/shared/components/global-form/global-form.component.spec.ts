@@ -48,9 +48,18 @@ describe('GlobalFormComponent', () => {
     comp.onSubmit();
 
     expect(submittedSpy).not.toHaveBeenCalled();
-    expect(toastSpy.error).toHaveBeenCalled();
+    expect(toastSpy.error).toHaveBeenCalledWith(
+      'Validation Error',
+      'Please fix the 3 highlighted fields before submitting.'
+    );
     expect(comp.hasError('name')).toBeTrue();
     expect(comp.getErrorMessage(fields[0])).toBe('Full Name is required.');
+
+    // When only 1 field is invalid, show its clean error message without repeating the label
+    toastSpy.error.calls.reset();
+    comp.form.patchValue({ email: 'arjun@company.com', phone: '9800000001' });
+    comp.onSubmit();
+    expect(toastSpy.error).toHaveBeenCalledWith('Validation Error', 'Full Name is required.');
   });
 
   it('should emit submitted payload when form is valid', () => {

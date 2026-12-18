@@ -6,8 +6,8 @@
 
 .hero-banner {
   background:
-    radial-gradient(circle at right top, rgba(99, 102, 241, 0.16), transparent 50%),
-    linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+    radial-gradient(circle at right top, var(--hero-glow), transparent 52%),
+    var(--hero-gradient);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: 24px 28px;
@@ -44,6 +44,24 @@
   flex-wrap: wrap;
 }
 
+@media (max-width: 640px) {
+  .hero-banner {
+    padding: 18px 16px;
+
+    h1 {
+      font-size: 1.35rem;
+    }
+  }
+
+  .hero-actions {
+    width: 100%;
+
+    .btn {
+      flex: 1 1 auto;
+    }
+  }
+}
+
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -77,10 +95,10 @@
   justify-content: center;
   flex-shrink: 0;
 
-  &.indigo { background: #eef2ff; color: #4f46e5; }
-  &.sky { background: #e0f2fe; color: #0284c7; }
-  &.emerald { background: #ecfdf5; color: #059669; }
-  &.amber { background: #fffbeb; color: #d97706; }
+  &.indigo { background: var(--primary-soft); color: var(--primary); }
+  &.sky { background: var(--accent-soft); color: var(--accent); }
+  &.emerald { background: var(--success-soft); color: var(--success); }
+  &.amber { background: var(--warning-soft); color: var(--warning); }
 }
 
 .kpi-label {
@@ -182,7 +200,7 @@
   transition: height 0.25s ease;
 
   &.indigo {
-    background: linear-gradient(180deg, #6366f1, #4f46e5);
+    background: linear-gradient(180deg, #3b82f6, #2563eb);
   }
   &.sky {
     background: linear-gradient(180deg, #38bdf8, #0284c7);

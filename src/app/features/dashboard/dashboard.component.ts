@@ -68,7 +68,7 @@ export class DashboardComponent implements OnInit {
     let raw: Array<{ label: string; count: number; color: string }> = [];
     if (this.pieMode() === 'team' && ch) {
       const palette: Record<string, string> = {
-        Sales: '#4f46e5',
+        Sales: '#2563eb',
         Operation: '#0ea5e9',
         System: '#10b981',
       };

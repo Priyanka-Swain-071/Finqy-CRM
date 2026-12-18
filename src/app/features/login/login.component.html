@@ -49,6 +49,15 @@
   </div>
 
   <div class="auth-panel">
+    <button
+      type="button"
+      class="login-theme-btn"
+      (click)="theme.toggle()"
+      [attr.aria-label]="theme.isDark() ? 'Switch to light theme' : 'Switch to dark theme'"
+    >
+      <app-icon [name]="theme.isDark() ? 'sun' : 'moon'" [size]="15" />
+      <span>{{ theme.isDark() ? 'Light' : 'Dark' }}</span>
+    </button>
     <div class="auth-card animate-in">
       <div class="auth-head">
         <h2>Sign in to NexusAdmin</h2>
