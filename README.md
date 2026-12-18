@@ -2,6 +2,12 @@
 
 Full-stack **Angular 19** + **Node.js / Express / MySQL 8** admin panel implementing user management, state-city-location masters, data-driven role hierarchy, lead visibility lookup, downline-scoped team visibility, and HR-verified portal ID activation requests.
 
+## Prerequisites & Version Requirements
+- **Node.js**: `^18.19.1`, `^20.11.1`, or `^22.0.0` (tested on `v22.14.0`; required by Angular 19 and `node --watch`)
+- **npm**: `9+` (bundled with Node.js)
+- **Angular**: `19.2.x` (`@angular/core ^19.2.0`, `@angular/cli ^19.2.27`, TypeScript `~5.7.2`)
+- **MySQL**: `8.0+`
+
 ## Quick Start
 
 ```bash
