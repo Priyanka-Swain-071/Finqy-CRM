@@ -70,15 +70,22 @@
           <small>{{ lk.salesUser?.roleName }}</small>
         </div>
         <div class="chain-arrow">→</div>
-        <div class="chain-step">
+        <div class="chain-step wide">
           <span class="c-label">2. Sales Reporting Line</span>
-          <strong>
-            @if (lk.salesReportingChain.length > 0) {
-              {{ formatChain(lk.salesReportingChain) }}
-            } @else {
-              Top Level
-            }
-          </strong>
+          @if (lk.salesReportingChain.length > 0) {
+            <div class="chain-chips">
+              @for (mgr of lk.salesReportingChain; track mgr.id; let last = $last) {
+                <span class="chain-chip">
+                  {{ mgr.name.split(' ')[0] }} <span class="chip-role">({{ mgr.roleName }})</span>
+                </span>
+                @if (!last) {
+                  <span class="chip-sep">→</span>
+                }
+              }
+            </div>
+          } @else {
+            <strong>Top Level</strong>
+          }
           <small>Reporting managers see this lead</small>
         </div>
         <div class="chain-arrow">→</div>

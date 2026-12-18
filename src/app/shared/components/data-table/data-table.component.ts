@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   ContentChildren,
+  HostListener,
   QueryList,
   TemplateRef,
   computed,
@@ -61,6 +62,40 @@ export class DataTableComponent {
   readonly localPageSize = signal<number>(10);
   readonly sortKey = signal<string>('');
   readonly sortDir = signal<'asc' | 'desc'>('asc');
+  readonly openDropdown = signal<string | null>(null);
+
+  @HostListener('document:click')
+  closeDropdowns(): void {
+    if (this.openDropdown() !== null) {
+      this.openDropdown.set(null);
+    }
+  }
+
+  toggleDropdown(id: string, event: Event): void {
+    event.stopPropagation();
+    this.openDropdown.update((cur) => (cur === id ? null : id));
+  }
+
+  selectedFilterLabel(f: TableFilterConfig): string {
+    const val = this.filterValues()[f.key] || '';
+    if (!val) return `All ${f.label}`;
+    const match = (f.options || []).find((o) => String(o.value) === String(val));
+    return match ? match.label : `All ${f.label}`;
+  }
+
+  isFilterSelected(key: string, value: string | number): boolean {
+    return String(this.filterValues()[key] || '') === String(value);
+  }
+
+  pickFilter(key: string, value: string | number): void {
+    this.onFilterChange(key, String(value));
+    this.openDropdown.set(null);
+  }
+
+  pickPageSize(size: number): void {
+    this.onPageSizeChange(size);
+    this.openDropdown.set(null);
+  }
 
   constructor() {
     toObservable(this.searchQuery)

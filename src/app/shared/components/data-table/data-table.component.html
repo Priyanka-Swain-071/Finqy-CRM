@@ -31,17 +31,40 @@
               />
             </div>
           } @else {
-            <select
-              class="filter-select"
-              [ngModel]="filterValues()[f.key] || ''"
-              (ngModelChange)="onFilterChange(f.key, $event)"
-              [attr.aria-label]="f.label"
-            >
-              <option value="">All {{ f.label }}</option>
-              @for (opt of f.options || []; track opt.value) {
-                <option [value]="opt.value">{{ opt.label }}</option>
+            <div class="dt-select" [class.open]="openDropdown() === 'f-' + f.key">
+              <button
+                type="button"
+                class="filter-select dt-select-trigger"
+                [attr.aria-label]="f.label"
+                (click)="toggleDropdown('f-' + f.key, $event)"
+              >
+                <span class="dt-select-text">{{ selectedFilterLabel(f) }}</span>
+                <app-icon name="chevron-down" [size]="14" class="dt-select-arrow" />
+              </button>
+
+              @if (openDropdown() === 'f-' + f.key) {
+                <div class="dt-select-menu" (click)="$event.stopPropagation()">
+                  <button
+                    type="button"
+                    class="dt-select-opt"
+                    [class.selected]="!(filterValues()[f.key])"
+                    (click)="pickFilter(f.key, '')"
+                  >
+                    All {{ f.label }}
+                  </button>
+                  @for (opt of f.options || []; track opt.value) {
+                    <button
+                      type="button"
+                      class="dt-select-opt"
+                      [class.selected]="isFilterSelected(f.key, opt.value)"
+                      (click)="pickFilter(f.key, opt.value)"
+                    >
+                      {{ opt.label }}
+                    </button>
+                  }
+                </div>
               }
-            </select>
+            </div>
           }
         }
 
@@ -137,16 +160,32 @@
       </div>
 
       <div class="pagination-controls">
-        <select
-          class="page-size-select"
-          [ngModel]="currentPageSize()"
-          (ngModelChange)="onPageSizeChange($event)"
-          aria-label="Rows per page"
-        >
-          @for (size of [5, 10, 20, 50]; track size) {
-            <option [ngValue]="size">{{ size }} / page</option>
+        <div class="dt-select dt-page-select drop-up" [class.open]="openDropdown() === 'page-size'">
+          <button
+            type="button"
+            class="page-size-select dt-select-trigger"
+            aria-label="Rows per page"
+            (click)="toggleDropdown('page-size', $event)"
+          >
+            <span class="dt-select-text">{{ currentPageSize() }} / page</span>
+            <app-icon name="chevron-down" [size]="13" class="dt-select-arrow" />
+          </button>
+
+          @if (openDropdown() === 'page-size') {
+            <div class="dt-select-menu" (click)="$event.stopPropagation()">
+              @for (size of [5, 10, 20, 50]; track size) {
+                <button
+                  type="button"
+                  class="dt-select-opt"
+                  [class.selected]="currentPageSize() === size"
+                  (click)="pickPageSize(size)"
+                >
+                  {{ size }} / page
+                </button>
+              }
+            </div>
           }
-        </select>
+        </div>
 
         <div class="page-buttons">
           <button

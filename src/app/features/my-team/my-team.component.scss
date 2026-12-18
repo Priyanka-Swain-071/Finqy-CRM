@@ -38,7 +38,11 @@
 @media (max-width: 800px) {
   .detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+@media (max-width: 480px) {
+  .detail-grid { grid-template-columns: 1fr; }
+}
 .d-box {
+  min-width: 0;
   padding: 10px 12px;
   background: var(--bg-subtle);
   border-radius: 10px;
@@ -51,8 +55,11 @@
     color: var(--text-muted);
   }
   span {
+    display: block;
     font-size: 0.86rem;
     font-weight: 600;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 }
 
@@ -113,11 +120,13 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+  overflow-x: auto;
 }
 .t-branch {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
 }
 .t-children {
   margin-left: 20px;
@@ -126,6 +135,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
 }
 .t-card {
   padding: 12px 14px;
@@ -133,16 +143,25 @@
   border: 1px solid var(--border);
   background: var(--bg-subtle);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px 12px;
+  min-width: 0;
 
   &.dimmed { opacity: 0.45; }
 }
 .t-left {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
+  flex: 1 1 200px;
+  min-width: 0;
+
+  > div:last-child {
+    min-width: 0;
+    flex: 1;
+  }
 }
 .expand-btn {
   width: 26px;
@@ -155,8 +174,13 @@
   align-items: center;
   justify-content: center;
   color: var(--text-secondary);
+  flex-shrink: 0;
+  margin-top: 2px;
 }
-.leaf-spacer { width: 26px; }
+.leaf-spacer {
+  width: 26px;
+  flex-shrink: 0;
+}
 .t-avatar {
   width: 34px;
   height: 34px;
@@ -173,9 +197,53 @@
 .t-name-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
   flex-wrap: wrap;
+
+  strong {
+    overflow-wrap: anywhere;
+  }
 }
-.t-sub { font-size: 0.77rem; color: var(--text-muted); margin-top: 2px; }
+.t-sub {
+  font-size: 0.77rem;
+  color: var(--text-muted);
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .t-children {
+    margin-left: 6px;
+    padding-left: 10px;
+  }
+
+  .t-children .t-children .t-children {
+    margin-left: 4px;
+    padding-left: 8px;
+  }
+
+  .t-card {
+    padding: 10px 12px;
+  }
+
+  .t-left {
+    flex: 1 1 100%;
+    gap: 8px;
+  }
+
+  .leaf-spacer {
+    display: none;
+  }
+
+  .t-avatar {
+    width: 30px;
+    height: 30px;
+    font-size: 0.7rem;
+  }
+
+  .t-card > .btn {
+    width: 100%;
+  }
+}
 .sub-text { margin: 2px 0 0; font-size: 0.8rem; color: var(--text-muted); }
 .empty-msg { text-align: center; padding: 32px; color: var(--text-muted); }

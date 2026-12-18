@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  HostListener,
   OnChanges,
   OnDestroy,
   SimpleChanges,
@@ -50,8 +51,45 @@ export class GlobalFormComponent implements OnChanges, OnDestroy {
   readonly permActions: PermissionAction[] = ['Create', 'View', 'Update', 'Delete'];
   readonly revealedPasswords = signal<Record<string, boolean>>({});
   readonly multiSearch = signal<Record<string, string>>({});
+  readonly openSelectKey = signal<string | null>(null);
   private subs: Subscription[] = [];
   private builtKeys = '';
+
+  @HostListener('document:click')
+  closeSelectDropdown(): void {
+    if (this.openSelectKey() !== null) {
+      this.openSelectKey.set(null);
+    }
+  }
+
+  toggleSelectDropdown(key: string, event: Event): void {
+    event.stopPropagation();
+    if (this.form.get(key)?.disabled) return;
+    this.openSelectKey.update((cur) => (cur === key ? null : key));
+  }
+
+  selectOptionValue(key: string, value: unknown): void {
+    const ctrl = this.form.get(key);
+    if (!ctrl || ctrl.disabled) return;
+    ctrl.setValue(value);
+    ctrl.markAsDirty();
+    ctrl.markAsTouched();
+    this.openSelectKey.set(null);
+  }
+
+  isSelectOptionSelected(key: string, value: unknown): boolean {
+    const current = this.form.get(key)?.value;
+    return current === value;
+  }
+
+  selectedOptionLabel(field: GlobalFormField): string {
+    const current = this.form.get(field.key)?.value;
+    if (current !== null && current !== undefined && current !== '') {
+      const match = (field.options || []).find((o) => o.value === current);
+      if (match) return match.label;
+    }
+    return field.emptyOptionLabel || `Select ${field.label}`;
+  }
 
   ngOnDestroy(): void {
     this.subs.forEach((s) => s.unsubscribe());

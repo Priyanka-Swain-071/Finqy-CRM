@@ -72,4 +72,19 @@
 .modal-body {
   padding: 22px 24px;
   overflow-y: auto;
+  overflow-x: hidden;
+}
+
+@media (max-width: 480px) {
+  .modal-backdrop {
+    padding: 10px;
+  }
+
+  .modal-header {
+    padding: 14px 16px;
+  }
+
+  .modal-body {
+    padding: 16px;
+  }
 }

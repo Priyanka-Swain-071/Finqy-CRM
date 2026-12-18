@@ -14,16 +14,55 @@
 
       @switch (field.type) {
       @case ('select') {
-      <select [id]="'gf-' + field.key" class="field-input" [formControlName]="field.key">
-        <option [ngValue]="null">
-          {{ field.emptyOptionLabel || ('Select ' + field.label) }}
-        </option>
-        @for (opt of field.options || []; track opt.value) {
-        <option [ngValue]="opt.value" [disabled]="opt.disabled">
-          {{ opt.label }}
-        </option>
+      <div
+        class="custom-select"
+        [class.open]="openSelectKey() === field.key"
+        [class.disabled]="form.get(field.key)?.disabled"
+      >
+        <button
+          type="button"
+          [id]="'gf-' + field.key"
+          class="field-input custom-select-trigger"
+          [disabled]="form.get(field.key)?.disabled"
+          (click)="toggleSelectDropdown(field.key, $event)"
+        >
+          <span
+            class="custom-select-text"
+            [class.placeholder]="
+              form.get(field.key)?.value === null ||
+              form.get(field.key)?.value === undefined ||
+              form.get(field.key)?.value === ''
+            "
+          >
+            {{ selectedOptionLabel(field) }}
+          </span>
+          <app-icon name="chevron-down" [size]="15" class="custom-select-arrow" />
+        </button>
+
+        @if (openSelectKey() === field.key) {
+        <div class="custom-select-menu" (click)="$event.stopPropagation()">
+          <button
+            type="button"
+            class="custom-select-opt"
+            [class.selected]="form.get(field.key)?.value === null || form.get(field.key)?.value === undefined"
+            (click)="selectOptionValue(field.key, null)"
+          >
+            {{ field.emptyOptionLabel || ('Select ' + field.label) }}
+          </button>
+          @for (opt of field.options || []; track opt.value) {
+          <button
+            type="button"
+            class="custom-select-opt"
+            [class.selected]="isSelectOptionSelected(field.key, opt.value)"
+            [disabled]="opt.disabled"
+            (click)="selectOptionValue(field.key, opt.value)"
+          >
+            {{ opt.label }}
+          </button>
+          }
+        </div>
         }
-      </select>
+      </div>
       }
 
       @case ('multiselect') {
@@ -108,6 +147,7 @@
               </td>
               @for (act of permActions; track act) {
               <td class="perm-check-cell">
+                <span class="perm-act-label">{{ act }}</span>
                 @if (mod.actions.includes(act)) {
                 <input type="checkbox" [checked]="hasPermAction(field.key, mod.module, act)"
                   (change)="togglePermAction(field.key, mod.module, act, mod.actions)" />

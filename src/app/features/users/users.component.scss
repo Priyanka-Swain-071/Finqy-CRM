@@ -45,9 +45,15 @@
 .detail-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: 14px;
+}
+@media (max-width: 480px) {
+  .detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .d-item {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -66,5 +72,7 @@
     font-size: 0.88rem;
     font-weight: 600;
     color: var(--text-main);
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 }

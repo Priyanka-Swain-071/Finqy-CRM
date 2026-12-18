@@ -1,5 +1,5 @@
 .table-shell {
-  overflow: hidden;
+  overflow: visible;
 }
 
 .table-toolbar {
@@ -10,6 +10,7 @@
   gap: 12px;
   padding: 16px 20px;
   border-bottom: 1px solid var(--border);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   background: var(--bg-subtle);
 }
 
@@ -241,6 +242,7 @@
   gap: 12px;
   padding: 14px 20px;
   border-top: 1px solid var(--border);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
   background: var(--bg-subtle);
 }
 
@@ -300,5 +302,128 @@
   &:disabled {
     opacity: 0.45;
     cursor: not-allowed;
+  }
+}
+
+.dt-select {
+  position: relative;
+  min-width: 0;
+
+  &.open .dt-select-arrow {
+    transform: rotate(180deg);
+  }
+}
+
+.dt-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dt-select-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dt-select-arrow {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: transform 0.16s ease;
+}
+
+.dt-select-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 100%;
+  max-width: min(280px, calc(100vw - 36px));
+  max-height: 210px;
+  overflow-y: auto;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg);
+  z-index: 80;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.dt-select.drop-up .dt-select-menu {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
+.dt-select-opt {
+  width: 100%;
+  text-align: left;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-main);
+  font-family: var(--font-sans);
+  font-size: var(--control-font-sm);
+  line-height: 1.35;
+  white-space: normal;
+  word-break: break-word;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--bg-hover);
+  }
+
+  &.selected {
+    background: var(--primary-soft);
+    color: var(--primary-text);
+    font-weight: 600;
+  }
+}
+
+.dt-page-select {
+  min-width: 108px;
+}
+
+@media (max-width: 640px) {
+  .toolbar-left .dt-select {
+    width: 100%;
+  }
+
+  .toolbar-left .dt-select-menu {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .pagination-controls {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 480px) {
+  .table-pagination {
+    padding: 12px 14px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .pagination-controls {
+    width: 100%;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .page-buttons {
+    flex-wrap: wrap;
   }
 }
