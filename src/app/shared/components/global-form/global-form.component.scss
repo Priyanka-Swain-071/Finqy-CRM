@@ -443,7 +443,7 @@
   position: relative;
   width: 42px;
   height: 24px;
-  background: #cbd5e1;
+  background: var(--border-strong);
   border-radius: 999px;
   flex-shrink: 0;
   transition: background 0.18s ease;

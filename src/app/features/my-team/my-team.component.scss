@@ -23,12 +23,12 @@
 .err-copy {
   flex: 1;
   h3 { font-size: 0.95rem; color: var(--danger-text); }
-  p { margin: 3px 0 0; font-size: 0.85rem; color: #b91c1c; }
+  p { margin: 3px 0 0; font-size: 0.85rem; color: var(--danger-text); opacity: 0.9; }
 }
 
 .detail-card {
   margin-bottom: 20px;
-  border-color: #c7d2fe;
+  border-color: var(--primary-border);
 }
 .detail-grid {
   display: grid;
@@ -75,7 +75,7 @@
 
   &.total {
     background: var(--hero-gradient);
-    border-color: #c7d2fe;
+    border-color: var(--primary-border);
   }
 }
 .s-label { font-size: 0.75rem; font-weight: 600; color: var(--text-muted); }
@@ -122,7 +122,7 @@
 .t-children {
   margin-left: 20px;
   padding-left: 16px;
-  border-left: 2px dashed #cbd5e1;
+  border-left: 2px dashed var(--border-strong);
   display: flex;
   flex-direction: column;
   gap: 8px;
