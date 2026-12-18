@@ -22,6 +22,10 @@ import { FormFieldChangeEvent, GlobalFormField } from '../../shared/components/g
 import { ModalComponent } from '../../shared/components/modal/modal.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { IconComponent } from '../../shared/components/icon/icon.component';
+import {
+  CustomSelectComponent,
+  CustomSelectOption,
+} from '../../shared/components/custom-select/custom-select.component';
 
 interface PendingOpsAction {
   lead: LeadRecord;
@@ -40,6 +44,7 @@ interface PendingOpsAction {
     ModalComponent,
     StatusBadgeComponent,
     IconComponent,
+    CustomSelectComponent,
   ],
   templateUrl: './leads.component.html',
   styleUrl: './leads.component.scss',
@@ -61,6 +66,20 @@ export class LeadsComponent implements OnInit {
   readonly selectedLookupCityId = signal<number | null>(null);
   readonly lookup = signal<LeadVisibilityLookup | null>(null);
   readonly lookupLoading = signal(false);
+
+  readonly salesSelectOptions = computed<CustomSelectOption[]>(() =>
+    this.salesUsers().map((su) => ({
+      label: `${su.name} (${su.roleName} · ${su.cityName || 'No City'})`,
+      value: su.id,
+    }))
+  );
+
+  readonly citySelectOptions = computed<CustomSelectOption[]>(() =>
+    this.cities().map((c) => ({
+      label: `City: ${c.name} (${c.locationName})`,
+      value: c.id,
+    }))
+  );
 
   private readonly lookupTrigger$ = new Subject<{ salesUserId: number; cityId: number | null }>();
 

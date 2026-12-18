@@ -84,6 +84,11 @@
   align-items: center;
   gap: 16px;
   box-shadow: var(--shadow-xs);
+  animation: dash-rise 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+
+  &:nth-child(2) { animation-delay: 60ms; }
+  &:nth-child(3) { animation-delay: 120ms; }
+  &:nth-child(4) { animation-delay: 180ms; }
 }
 
 .kpi-icon {
@@ -131,6 +136,13 @@
   .analytics-grid {
     grid-template-columns: 1fr;
   }
+}
+
+.chart-card {
+  animation: dash-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+
+  &:nth-child(2) { animation-delay: 90ms; }
+  &:nth-child(3) { animation-delay: 180ms; }
 }
 
 .chart-card .card-body {
@@ -197,7 +209,9 @@
 .bar-fill {
   width: 100%;
   border-radius: 4px 4px 2px 2px;
-  transition: height 0.25s ease;
+  transform-origin: bottom;
+  animation: bar-grow 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: height 0.35s ease;
 
   &.indigo {
     background: linear-gradient(180deg, #3b82f6, #2563eb);
@@ -265,7 +279,9 @@
 
 .dept-fill {
   height: 100%;
-  transition: width 0.25s ease;
+  transform-origin: left;
+  animation: bar-expand 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transition: width 0.35s ease;
 
   &.active-fill {
     background: #10b981;
@@ -300,6 +316,16 @@
 .pie-svg {
   width: 100%;
   height: 100%;
+}
+
+.pie-sweep-mask {
+  animation: pie-sweep 1.25s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.pie-slice {
+  transition:
+    stroke-dasharray 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    stroke-dashoffset 0.55s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .pie-center {
@@ -341,6 +367,7 @@
   border-radius: 8px;
   background: var(--bg-subtle);
   border: 1px solid var(--border);
+  animation: dash-rise 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .legend-left {
@@ -359,4 +386,129 @@
   margin: 2px 0 0;
   font-size: 0.82rem;
   color: var(--text-muted);
+}
+
+.sk-box {
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--skeleton-base) 25%,
+    var(--skeleton-highlight) 50%,
+    var(--skeleton-base) 75%
+  );
+  background-size: 200% 100%;
+  animation: dash-shimmer 1.1s infinite;
+}
+
+.sk-stack {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sk-icon { width: 48px; height: 48px; border-radius: 14px; flex-shrink: 0; }
+.sk-label { width: 46%; height: 11px; }
+.sk-val { width: 34%; height: 22px; }
+.sk-sub { width: 72%; height: 11px; }
+.sk-title { width: 150px; max-width: 70%; height: 15px; }
+
+.sk-bar-chart {
+  height: 165px;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  align-items: end;
+  gap: 8px;
+  padding: 8px 4px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sk-vbar {
+  width: 100%;
+  border-radius: 4px 4px 2px 2px;
+}
+
+.sk-hbar {
+  height: 12px;
+  border-radius: 999px;
+}
+
+.sk-donut {
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  border: 18px solid var(--skeleton-base);
+  animation: dash-pulse 1.2s ease-in-out infinite;
+}
+
+.sk-legend {
+  width: 100%;
+  height: 32px;
+  border-radius: 8px;
+}
+
+@keyframes dash-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes bar-grow {
+  from {
+    opacity: 0.3;
+    transform: scaleY(0);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes bar-expand {
+  from {
+    opacity: 0.3;
+    transform: scaleX(0);
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes pie-sweep {
+  from {
+    stroke-dashoffset: 327;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes dash-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@keyframes dash-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kpi-card,
+  .chart-card,
+  .bar-fill,
+  .dept-fill,
+  .pie-sweep-mask,
+  .pie-slice,
+  .legend-row {
+    animation: none !important;
+    transition: none !important;
+  }
 }

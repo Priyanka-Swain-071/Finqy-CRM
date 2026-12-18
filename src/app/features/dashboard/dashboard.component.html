@@ -1,407 +1,439 @@
 <div class="dashboard animate-in">
   @if (auth.currentUser(); as user) {
-    <div class="hero-banner">
-      <div>
-        <div class="eyebrow">Signed-in Workspace</div>
-        <h1>Welcome, {{ user.name }}</h1>
-        <p>
-          Role: <strong>{{ user.roleName }}</strong> (Level {{ user.roleLevel }}) ·
-          Team: <strong>{{ user.team }}</strong>
-          @if (user.cityName) {
-            · Mapped City: <strong>{{ user.cityName }}</strong>
-          } @else if (user.locationName) {
-            · Mapped Location: <strong>{{ user.locationName }}</strong>
-          }
-          @if (user.reportingToName) {
-            · Reports to: <strong>{{ user.reportingToName }}</strong>
-          }
-        </p>
-      </div>
-      <div class="hero-actions">
-        @if (auth.canViewTeam()) {
-          <a routerLink="/my-team" class="btn btn-secondary">
-            <app-icon name="network" [size]="16" />
-            View My Team
-          </a>
+  <div class="hero-banner">
+    <div>
+      <div class="eyebrow">Signed-in Workspace</div>
+      <h1>Welcome, {{ user.name }}</h1>
+      <p>
+        Role: <strong>{{ user.roleName }}</strong> (Level {{ user.roleLevel }}) ·
+        Team: <strong>{{ user.team }}</strong>
+        @if (user.cityName) {
+        · Mapped City: <strong>{{ user.cityName }}</strong>
+        } @else if (user.locationName) {
+        · Mapped Location: <strong>{{ user.locationName }}</strong>
         }
-        @if (auth.hasPermission('Lead', 'View')) {
-          <a routerLink="/leads" class="btn btn-secondary">
-            <app-icon name="target" [size]="16" />
-            View Leads
-          </a>
+        @if (user.reportingToName) {
+        · Reports to: <strong>{{ user.reportingToName }}</strong>
         }
-        @if (auth.isAdmin()) {
-          <a routerLink="/users" class="btn btn-primary">
-            <app-icon name="users" [size]="16" />
-            Manage Users
-          </a>
-        }
-      </div>
+      </p>
     </div>
-  }
-
-  @if (stats(); as s) {
-    <div class="kpi-grid">
-      @if (isLeafRole()) {
-        <div class="kpi-card">
-          <div class="kpi-icon indigo"><app-icon name="target" [size]="22" /></div>
-          <div class="kpi-data">
-            <div class="kpi-label">My Visible Leads</div>
-            <div class="kpi-value">{{ s.totalLeads }}</div>
-            <div class="kpi-sub">Scoped to your territory</div>
-          </div>
-        </div>
-
-        <div class="kpi-card">
-          <div class="kpi-icon sky"><app-icon name="clock" [size]="22" /></div>
-          <div class="kpi-data">
-            <div class="kpi-label">Leads (Last 30d)</div>
-            <div class="kpi-value">{{ charts()?.last30DaysSummary?.newLeads30d ?? 0 }}</div>
-            <div class="kpi-sub">Punched in the past 30 days</div>
-          </div>
-        </div>
-      } @else if (hasTeamScope()) {
-        <div class="kpi-card">
-          <div class="kpi-icon emerald"><app-icon name="target" [size]="22" /></div>
-          <div class="kpi-data">
-            <div class="kpi-label">Team Leads</div>
-            <div class="kpi-value">{{ s.totalLeads }}</div>
-            <div class="kpi-sub">{{ charts()?.last30DaysSummary?.newLeads30d ?? 0 }} in last 30d</div>
-          </div>
-        </div>
-
-        <div class="kpi-card">
-          <div class="kpi-icon indigo"><app-icon name="users" [size]="22" /></div>
-          <div class="kpi-data">
-            <div class="kpi-label">Team Users</div>
-            <div class="kpi-value">{{ s.totalUsers }}</div>
-            <div class="kpi-sub">{{ s.activeUsers }} active · {{ s.inactiveUsers }} inactive</div>
-          </div>
-        </div>
-
-        <div class="kpi-card">
-          <div class="kpi-icon sky"><app-icon name="map-pin" [size]="22" /></div>
-          <div class="kpi-data">
-            <div class="kpi-label">Covered Cities</div>
-            <div class="kpi-value">{{ s.totalCities }} Cities</div>
-            <div class="kpi-sub">{{ s.totalStates }} states · {{ s.totalLocations }} hubs</div>
-          </div>
-        </div>
-
-        <div class="kpi-card">
-          <div class="kpi-icon amber"><app-icon name="shield-check" [size]="22" /></div>
-          <div class="kpi-data">
-            <div class="kpi-label">Pending Activations</div>
-            <div class="kpi-value">{{ s.pendingActivations }}</div>
-            <div class="kpi-sub">In your reporting downline</div>
-          </div>
-        </div>
-      } @else {
-        <div class="kpi-card">
-          <div class="kpi-icon indigo"><app-icon name="users" [size]="22" /></div>
-          <div class="kpi-data">
-            <div class="kpi-label">Total Users</div>
-            <div class="kpi-value">{{ s.totalUsers }}</div>
-            <div class="kpi-sub">{{ s.activeUsers }} active · {{ s.inactiveUsers }} inactive</div>
-          </div>
-        </div>
-
-        <div class="kpi-card">
-          <div class="kpi-icon sky"><app-icon name="map-pin" [size]="22" /></div>
-          <div class="kpi-data">
-            <div class="kpi-label">Location Master</div>
-            <div class="kpi-value">{{ s.totalCities }} Cities</div>
-            <div class="kpi-sub">{{ s.totalStates }} states · {{ s.totalLocations }} hubs</div>
-          </div>
-        </div>
-
-        <div class="kpi-card">
-          <div class="kpi-icon emerald"><app-icon name="git-branch" [size]="22" /></div>
-          <div class="kpi-data">
-            <div class="kpi-label">Configured Roles</div>
-            <div class="kpi-value">{{ s.totalRoles }}</div>
-            <div class="kpi-sub">Data-driven hierarchy levels</div>
-          </div>
-        </div>
-
-        <div class="kpi-card">
-          <div class="kpi-icon amber"><app-icon name="shield-check" [size]="22" /></div>
-          <div class="kpi-data">
-            <div class="kpi-label">Pending Activations</div>
-            <div class="kpi-value">{{ s.pendingActivations }}</div>
-            <div class="kpi-sub">Awaiting HR verification</div>
-          </div>
-        </div>
+    <div class="hero-actions">
+      @if (auth.canViewTeam()) {
+      <a routerLink="/my-team" class="btn btn-secondary">
+        <app-icon name="network" [size]="16" />
+        View My Team
+      </a>
+      }
+      @if (auth.hasPermission('Lead', 'View')) {
+      <a routerLink="/leads" class="btn btn-secondary">
+        <app-icon name="target" [size]="16" />
+        View Leads
+      </a>
+      }
+      @if (auth.isAdmin()) {
+      <a routerLink="/users" class="btn btn-primary">
+        <app-icon name="users" [size]="16" />
+        Manage Users
+      </a>
       }
     </div>
+  </div>
+  }
+
+  @if (loading() && !stats()) {
+  <div class="kpi-grid">
+    @for (sk of (isLeafRole() ? [1, 2] : [1, 2, 3, 4]); track sk) {
+    <div class="kpi-card">
+      <div class="sk-box sk-icon"></div>
+      <div class="sk-stack">
+        <div class="sk-box sk-label"></div>
+        <div class="sk-box sk-val"></div>
+        <div class="sk-box sk-sub"></div>
+      </div>
+    </div>
+    }
+  </div>
+
+  <div class="analytics-grid">
+    <div class="card chart-card">
+      <div class="card-header">
+        <div class="sk-stack">
+          <div class="sk-box sk-title"></div>
+          <div class="sk-box sk-sub"></div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="sk-bar-chart">
+          @for (h of skeletonBarHeights; track $index) {
+          <div class="sk-box sk-vbar" [style.height.%]="h"></div>
+          }
+        </div>
+      </div>
+    </div>
+
+    <div class="card chart-card">
+      <div class="card-header">
+        <div class="sk-stack">
+          <div class="sk-box sk-title"></div>
+          <div class="sk-box sk-sub"></div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="dept-bars">
+          @for (row of [85, 68, 42]; track $index) {
+          <div class="dept-row">
+            <div class="sk-box sk-label"></div>
+            <div class="sk-box sk-hbar" [style.width.%]="row"></div>
+          </div>
+          }
+        </div>
+      </div>
+    </div>
+
+    @if (!isLeafRole()) {
+    <div class="card chart-card">
+      <div class="card-header">
+        <div class="sk-stack">
+          <div class="sk-box sk-title"></div>
+          <div class="sk-box sk-sub"></div>
+        </div>
+      </div>
+      <div class="card-body pie-body">
+        <div class="sk-donut"></div>
+        <div class="pie-legend">
+          @for (row of [1, 2, 3]; track row) {
+          <div class="sk-box sk-legend"></div>
+          }
+        </div>
+      </div>
+    </div>
+    }
+  </div>
+  } @else {
+  @if (stats(); as s) {
+  <div class="kpi-grid">
+    @if (isLeafRole()) {
+    <div class="kpi-card">
+      <div class="kpi-icon indigo"><app-icon name="target" [size]="22" /></div>
+      <div class="kpi-data">
+        <div class="kpi-label">My Visible Leads</div>
+        <div class="kpi-value">{{ s.totalLeads }}</div>
+        <div class="kpi-sub">Scoped to your territory</div>
+      </div>
+    </div>
+
+    <div class="kpi-card">
+      <div class="kpi-icon sky"><app-icon name="clock" [size]="22" /></div>
+      <div class="kpi-data">
+        <div class="kpi-label">Leads (Last 30d)</div>
+        <div class="kpi-value">{{ charts()?.last30DaysSummary?.newLeads30d ?? 0 }}</div>
+        <div class="kpi-sub">Punched in the past 30 days</div>
+      </div>
+    </div>
+    } @else if (hasTeamScope()) {
+    <div class="kpi-card">
+      <div class="kpi-icon emerald"><app-icon name="target" [size]="22" /></div>
+      <div class="kpi-data">
+        <div class="kpi-label">Team Leads</div>
+        <div class="kpi-value">{{ s.totalLeads }}</div>
+        <div class="kpi-sub">{{ charts()?.last30DaysSummary?.newLeads30d ?? 0 }} in last 30d</div>
+      </div>
+    </div>
+
+    <div class="kpi-card">
+      <div class="kpi-icon indigo"><app-icon name="users" [size]="22" /></div>
+      <div class="kpi-data">
+        <div class="kpi-label">Team Users</div>
+        <div class="kpi-value">{{ s.totalUsers }}</div>
+        <div class="kpi-sub">{{ s.activeUsers }} active · {{ s.inactiveUsers }} inactive</div>
+      </div>
+    </div>
+
+    <div class="kpi-card">
+      <div class="kpi-icon sky"><app-icon name="map-pin" [size]="22" /></div>
+      <div class="kpi-data">
+        <div class="kpi-label">Covered Cities</div>
+        <div class="kpi-value">{{ s.totalCities }} Cities</div>
+        <div class="kpi-sub">{{ s.totalStates }} states · {{ s.totalLocations }} hubs</div>
+      </div>
+    </div>
+
+    <div class="kpi-card">
+      <div class="kpi-icon amber"><app-icon name="shield-check" [size]="22" /></div>
+      <div class="kpi-data">
+        <div class="kpi-label">Pending Activations</div>
+        <div class="kpi-value">{{ s.pendingActivations }}</div>
+        <div class="kpi-sub">In your reporting downline</div>
+      </div>
+    </div>
+    } @else {
+    <div class="kpi-card">
+      <div class="kpi-icon indigo"><app-icon name="users" [size]="22" /></div>
+      <div class="kpi-data">
+        <div class="kpi-label">Total Users</div>
+        <div class="kpi-value">{{ s.totalUsers }}</div>
+        <div class="kpi-sub">{{ s.activeUsers }} active · {{ s.inactiveUsers }} inactive</div>
+      </div>
+    </div>
+
+    <div class="kpi-card">
+      <div class="kpi-icon sky"><app-icon name="map-pin" [size]="22" /></div>
+      <div class="kpi-data">
+        <div class="kpi-label">Location Master</div>
+        <div class="kpi-value">{{ s.totalCities }} Cities</div>
+        <div class="kpi-sub">{{ s.totalStates }} states · {{ s.totalLocations }} hubs</div>
+      </div>
+    </div>
+
+    <div class="kpi-card">
+      <div class="kpi-icon emerald"><app-icon name="git-branch" [size]="22" /></div>
+      <div class="kpi-data">
+        <div class="kpi-label">Configured Roles</div>
+        <div class="kpi-value">{{ s.totalRoles }}</div>
+        <div class="kpi-sub">Data-driven hierarchy levels</div>
+      </div>
+    </div>
+
+    <div class="kpi-card">
+      <div class="kpi-icon amber"><app-icon name="shield-check" [size]="22" /></div>
+      <div class="kpi-data">
+        <div class="kpi-label">Pending Activations</div>
+        <div class="kpi-value">{{ s.pendingActivations }}</div>
+        <div class="kpi-sub">Awaiting HR verification</div>
+      </div>
+    </div>
+    }
+  </div>
   }
 
   @if (charts(); as ch) {
-    <div class="analytics-grid">
-      @if (isLeafRole()) {
-        <!-- Leaf Role: Last 30 Days Leads -->
-        <div class="card chart-card">
-          <div class="card-header">
-            <div>
-              <h3>Last 30 Days Leads</h3>
-              <p class="sub-text">Daily leads visible in your scope</p>
-            </div>
-            <app-status-badge
-              [label]="ch.last30DaysSummary.newLeads30d + ' in 30d'"
-              tone="primary"
-              [dot]="false"
-            />
-          </div>
-          <div class="card-body">
-            <div class="bar-chart">
-              @for (pt of ch.last30Days; track pt.date; let idx = $index) {
-                <div class="bar-col" [title]="pt.label + ': ' + pt.newLeads + ' lead(s)'">
-                  <div class="bar-track">
-                    <div
-                      class="bar-fill sky"
-                      [style.height.%]="barHeightPct(pt.newLeads, maxLeads30d())"
-                    ></div>
-                  </div>
-                  @if (idx === 0 || idx === 9 || idx === 19 || idx === 29) {
-                    <span class="bar-x">{{ pt.label }}</span>
-                  }
-                </div>
-              }
-            </div>
-            <div class="chart-foot">
-              <span>Leads (30d): <strong>{{ ch.last30DaysSummary.newLeads30d }}</strong></span>
-              <span>Peak/day: <strong>{{ maxLeads30d() }}</strong></span>
-            </div>
-          </div>
+  <div class="analytics-grid">
+    @if (isLeafRole()) {
+    <!-- Leaf Role: Last 30 Days Leads -->
+    <div class="card chart-card">
+      <div class="card-header">
+        <div>
+          <h3>Last 30 Days Leads</h3>
+          <p class="sub-text">Daily leads visible in your scope</p>
         </div>
-
-        <!-- Leaf Role: Leads by Ops Status -->
-        <div class="card chart-card">
-          <div class="card-header">
-            <div>
-              <h3>Leads by Ops Status</h3>
-              <p class="sub-text">Pipeline breakdown for your visible leads</p>
+        <app-status-badge [label]="ch.last30DaysSummary.newLeads30d + ' in 30d'" tone="primary" [dot]="false" />
+      </div>
+      <div class="card-body">
+        <div class="bar-chart">
+          @for (pt of ch.last30Days; track pt.date; let idx = $index) {
+          <div class="bar-col" [title]="pt.label + ': ' + pt.newLeads + ' lead(s)'">
+            <div class="bar-track">
+              <div class="bar-fill sky" [style.height.%]="barHeightPct(pt.newLeads, maxLeads30d())"
+                [style.animation-delay.ms]="idx * 16"></div>
             </div>
-          </div>
-          <div class="card-body">
-            <div class="dept-bars">
-              @for (st of ch.leadsByOpsStatus; track st.status) {
-                <div class="dept-row">
-                  <div class="dept-meta">
-                    <strong>{{ st.status }}</strong>
-                    <span>{{ st.count }} lead(s)</span>
-                  </div>
-                  <div class="dept-track">
-                    <div
-                      class="dept-fill active-fill"
-                      [style.width.%]="(st.count / maxLeadsByStatus()) * 100"
-                    ></div>
-                  </div>
-                </div>
-              } @empty {
-                <div class="sub-text">No leads punched in your scope yet.</div>
-              }
-            </div>
-          </div>
-        </div>
-      } @else {
-        <!-- Graph 1: Last 30 Days Users (Org or Team Downline) -->
-        <div class="card chart-card">
-          <div class="card-header">
-            <div>
-              <h3>{{ isOrgScope() ? 'Last 30 Days Users' : 'Last 30 Days Team Users' }}</h3>
-              <p class="sub-text">
-                {{ isOrgScope() ? 'Daily user accounts created' : 'Daily team accounts added in your downline' }}
-              </p>
-            </div>
-            <app-status-badge
-              [label]="ch.last30DaysSummary.newUsers30d + ' in 30d'"
-              tone="primary"
-              [dot]="false"
-            />
-          </div>
-          <div class="card-body">
-            <div class="bar-chart">
-              @for (pt of ch.last30Days; track pt.date; let idx = $index) {
-                <div
-                  class="bar-col"
-                  [title]="pt.label + ': ' + pt.newUsers + ' user(s) (' + pt.activeUsers + ' active)'"
-                >
-                  <div class="bar-track">
-                    <div
-                      class="bar-fill indigo"
-                      [style.height.%]="barHeightPct(pt.newUsers, maxUsers30d())"
-                    ></div>
-                  </div>
-                  @if (idx === 0 || idx === 9 || idx === 19 || idx === 29) {
-                    <span class="bar-x">{{ pt.label }}</span>
-                  }
-                </div>
-              }
-            </div>
-            <div class="chart-foot">
-              <span>Active (30d): <strong>{{ ch.last30DaysSummary.activeUsers30d }}</strong></span>
-              <span>Peak/day: <strong>{{ maxUsers30d() }}</strong></span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Graph 2: Department Headcount / Last 30 Days Leads -->
-        <div class="card chart-card">
-          <div class="card-header">
-            <div>
-              <h3>
-                @if (graph2Mode() === 'department') {
-                  {{ isOrgScope() ? 'Users by Department' : 'Team Users by Department' }}
-                } @else {
-                  Last 30 Days Leads
-                }
-              </h3>
-              <p class="sub-text">
-                @if (graph2Mode() === 'department') {
-                  Active vs inactive headcount across teams
-                } @else {
-                  Daily B2B leads punched ({{ ch.last30DaysSummary.newLeads30d }} total)
-                }
-              </p>
-            </div>
-            <div class="mini-tabs">
-              <button
-                type="button"
-                class="mini-tab"
-                [class.active]="graph2Mode() === 'department'"
-                (click)="graph2Mode.set('department')"
-              >
-                Teams
-              </button>
-              <button
-                type="button"
-                class="mini-tab"
-                [class.active]="graph2Mode() === 'leads30d'"
-                (click)="graph2Mode.set('leads30d')"
-              >
-                Leads (30d)
-              </button>
-            </div>
-          </div>
-          <div class="card-body">
-            @if (graph2Mode() === 'department') {
-              <div class="dept-bars">
-                @for (tm of ch.usersByTeam; track tm.team) {
-                  <div class="dept-row">
-                    <div class="dept-meta">
-                      <strong>{{ tm.team }}</strong>
-                      <span>{{ tm.total }} total ({{ tm.active }} active · {{ tm.inactive }} inactive)</span>
-                    </div>
-                    <div class="dept-track">
-                      <div
-                        class="dept-fill active-fill"
-                        [style.width.%]="(tm.active / maxTeamTotal()) * 100"
-                      ></div>
-                      @if (tm.inactive > 0) {
-                        <div
-                          class="dept-fill inactive-fill"
-                          [style.width.%]="(tm.inactive / maxTeamTotal()) * 100"
-                        ></div>
-                      }
-                    </div>
-                  </div>
-                }
-              </div>
-              <div class="chart-foot">
-                <span><i class="dot-legend ok"></i> Active</span>
-                <span><i class="dot-legend off"></i> Inactive</span>
-              </div>
-            } @else {
-              <div class="bar-chart">
-                @for (pt of ch.last30Days; track pt.date; let idx = $index) {
-                  <div class="bar-col" [title]="pt.label + ': ' + pt.newLeads + ' lead(s)'">
-                    <div class="bar-track">
-                      <div
-                        class="bar-fill sky"
-                        [style.height.%]="barHeightPct(pt.newLeads, maxLeads30d())"
-                      ></div>
-                    </div>
-                    @if (idx === 0 || idx === 9 || idx === 19 || idx === 29) {
-                      <span class="bar-x">{{ pt.label }}</span>
-                    }
-                  </div>
-                }
-              </div>
-              <div class="chart-foot">
-                <span>Leads (30d): <strong>{{ ch.last30DaysSummary.newLeads30d }}</strong></span>
-                <span>Peak/day: <strong>{{ maxLeads30d() }}</strong></span>
-              </div>
+            @if (idx === 0 || idx === 9 || idx === 19 || idx === 29) {
+            <span class="bar-x">{{ pt.label }}</span>
             }
           </div>
+          }
         </div>
+        <div class="chart-foot">
+          <span>Leads (30d): <strong>{{ ch.last30DaysSummary.newLeads30d }}</strong></span>
+          <span>Peak/day: <strong>{{ maxLeads30d() }}</strong></span>
+        </div>
+      </div>
+    </div>
 
-        <!-- Pie Chart: Users Distribution -->
-        <div class="card chart-card">
-          <div class="card-header">
-            <div>
-              <h3>{{ isOrgScope() ? 'All Users Pie Chart' : 'Team Users Pie Chart' }}</h3>
-              <p class="sub-text">{{ isOrgScope() ? 'Overall user breakdown' : 'Downline user breakdown' }}</p>
+    <!-- Leaf Role: Leads by Ops Status -->
+    <div class="card chart-card">
+      <div class="card-header">
+        <div>
+          <h3>Leads by Ops Status</h3>
+          <p class="sub-text">Pipeline breakdown for your visible leads</p>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="dept-bars">
+          @for (st of ch.leadsByOpsStatus; track st.status; let idx = $index) {
+          <div class="dept-row">
+            <div class="dept-meta">
+              <strong>{{ st.status }}</strong>
+              <span>{{ st.count }} lead(s)</span>
             </div>
-            <div class="mini-tabs">
-              <button
-                type="button"
-                class="mini-tab"
-                [class.active]="pieMode() === 'team'"
-                (click)="pieMode.set('team')"
-              >
-                Team
-              </button>
-              <button
-                type="button"
-                class="mini-tab"
-                [class.active]="pieMode() === 'status'"
-                (click)="pieMode.set('status')"
-              >
-                Status
-              </button>
+            <div class="dept-track">
+              <div class="dept-fill active-fill" [style.width.%]="(st.count / maxLeadsByStatus()) * 100"
+                [style.animation-delay.ms]="idx * 90"></div>
             </div>
           </div>
-          <div class="card-body pie-body">
-            <div class="pie-svg-wrap">
-              <svg viewBox="0 0 140 140" class="pie-svg" aria-label="Users pie chart">
-                <circle cx="70" cy="70" r="52" fill="none" stroke="#e2e8f0" stroke-width="20" />
-                @for (sl of pieSlices(); track sl.label) {
-                  <circle
-                    cx="70"
-                    cy="70"
-                    r="52"
-                    fill="none"
-                    [attr.stroke]="sl.color"
-                    stroke-width="20"
-                    [attr.stroke-dasharray]="sl.dashArray"
-                    [attr.stroke-dashoffset]="sl.dashOffset"
-                    transform="rotate(-90 70 70)"
-                  >
-                    <title>{{ sl.label }}: {{ sl.count }} ({{ sl.pct }}%)</title>
-                  </circle>
-                }
-              </svg>
-              <div class="pie-center">
-                <strong>{{ pieTotal() }}</strong>
-                <span>Users</span>
-              </div>
+          } @empty {
+          <div class="sub-text">No leads punched in your scope yet.</div>
+          }
+        </div>
+      </div>
+    </div>
+    } @else {
+    <!-- Graph 1: Last 30 Days Users (Org or Team Downline) -->
+    <div class="card chart-card">
+      <div class="card-header">
+        <div>
+          <h3>{{ isOrgScope() ? 'Last 30 Days Users' : 'Last 30 Days Team Users' }}</h3>
+          <p class="sub-text">
+            {{ isOrgScope() ? 'Daily user accounts created' : 'Daily team accounts added in your downline' }}
+          </p>
+        </div>
+        <app-status-badge [label]="ch.last30DaysSummary.newUsers30d + ' in 30d'" tone="primary" [dot]="false" />
+      </div>
+      <div class="card-body">
+        <div class="bar-chart">
+          @for (pt of ch.last30Days; track pt.date; let idx = $index) {
+          <div class="bar-col" [title]="pt.label + ': ' + pt.newUsers + ' user(s) (' + pt.activeUsers + ' active)'">
+            <div class="bar-track">
+              <div class="bar-fill indigo" [style.height.%]="barHeightPct(pt.newUsers, maxUsers30d())"
+                [style.animation-delay.ms]="idx * 16"></div>
             </div>
+            @if (idx === 0 || idx === 9 || idx === 19 || idx === 29) {
+            <span class="bar-x">{{ pt.label }}</span>
+            }
+          </div>
+          }
+        </div>
+        <div class="chart-foot">
+          <span>Active (30d): <strong>{{ ch.last30DaysSummary.activeUsers30d }}</strong></span>
+          <span>Peak/day: <strong>{{ maxUsers30d() }}</strong></span>
+        </div>
+      </div>
+    </div>
 
-            <div class="pie-legend">
-              @for (sl of pieSlices(); track sl.label) {
-                <div class="legend-row">
-                  <div class="legend-left">
-                    <span class="legend-dot" [style.background]="sl.color"></span>
-                    <span>{{ sl.label }}</span>
-                  </div>
-                  <strong>{{ sl.count }} ({{ sl.pct }}%)</strong>
-                </div>
+    <!-- Graph 2: Department Headcount / Last 30 Days Leads -->
+    <div class="card chart-card">
+      <div class="card-header">
+        <div>
+          <h3>
+            @if (graph2Mode() === 'department') {
+            {{ isOrgScope() ? 'Users by Department' : 'Team Users by Department' }}
+            } @else {
+            Last 30 Days Leads
+            }
+          </h3>
+          <p class="sub-text">
+            @if (graph2Mode() === 'department') {
+            Active vs inactive headcount across teams
+            } @else {
+            Daily B2B leads punched ({{ ch.last30DaysSummary.newLeads30d }} total)
+            }
+          </p>
+        </div>
+        <div class="mini-tabs">
+          <button type="button" class="mini-tab" [class.active]="graph2Mode() === 'department'"
+            (click)="graph2Mode.set('department')">
+            Teams
+          </button>
+          <button type="button" class="mini-tab" [class.active]="graph2Mode() === 'leads30d'"
+            (click)="graph2Mode.set('leads30d')">
+            Leads (30d)
+          </button>
+        </div>
+      </div>
+      <div class="card-body">
+        @if (graph2Mode() === 'department') {
+        <div class="dept-bars">
+          @for (tm of ch.usersByTeam; track tm.team; let idx = $index) {
+          <div class="dept-row">
+            <div class="dept-meta">
+              <strong>{{ tm.team }}</strong>
+              <span>{{ tm.total }} total ({{ tm.active }} active · {{ tm.inactive }} inactive)</span>
+            </div>
+            <div class="dept-track">
+              <div class="dept-fill active-fill" [style.width.%]="(tm.active / maxTeamTotal()) * 100"
+                [style.animation-delay.ms]="idx * 90"></div>
+              @if (tm.inactive > 0) {
+              <div class="dept-fill inactive-fill" [style.width.%]="(tm.inactive / maxTeamTotal()) * 100"
+                [style.animation-delay.ms]="idx * 90 + 120"></div>
               }
             </div>
           </div>
+          }
         </div>
-      }
+        <div class="chart-foot">
+          <span><i class="dot-legend ok"></i> Active</span>
+          <span><i class="dot-legend off"></i> Inactive</span>
+        </div>
+        } @else {
+        <div class="bar-chart">
+          @for (pt of ch.last30Days; track pt.date; let idx = $index) {
+          <div class="bar-col" [title]="pt.label + ': ' + pt.newLeads + ' lead(s)'">
+            <div class="bar-track">
+              <div class="bar-fill sky" [style.height.%]="barHeightPct(pt.newLeads, maxLeads30d())"></div>
+            </div>
+            @if (idx === 0 || idx === 9 || idx === 19 || idx === 29) {
+            <span class="bar-x">{{ pt.label }}</span>
+            }
+          </div>
+          }
+        </div>
+        <div class="chart-foot">
+          <span>Leads (30d): <strong>{{ ch.last30DaysSummary.newLeads30d }}</strong></span>
+          <span>Peak/day: <strong>{{ maxLeads30d() }}</strong></span>
+        </div>
+        }
+      </div>
     </div>
+
+    <!-- Pie Chart: Users Distribution -->
+    <div class="card chart-card">
+      <div class="card-header">
+        <div>
+          <h3>{{ isOrgScope() ? 'All Users Pie Chart' : 'Team Users Pie Chart' }}</h3>
+          <p class="sub-text">{{ isOrgScope() ? 'Overall user breakdown' : 'Downline user breakdown' }}</p>
+        </div>
+        <div class="mini-tabs">
+          <button type="button" class="mini-tab" [class.active]="pieMode() === 'team'" (click)="pieMode.set('team')">
+            Team
+          </button>
+          <button type="button" class="mini-tab" [class.active]="pieMode() === 'status'"
+            (click)="pieMode.set('status')">
+            Status
+          </button>
+        </div>
+      </div>
+      <div class="card-body pie-body">
+        <div class="pie-svg-wrap">
+          @for (mode of [pieMode()]; track mode) {
+          <svg viewBox="0 0 140 140" class="pie-svg" aria-label="Users pie chart">
+            <defs>
+              <mask [attr.id]="'pieSweep-' + mode">
+                <circle class="pie-sweep-mask" cx="70" cy="70" r="52" fill="none" stroke="#ffffff" stroke-width="24"
+                  stroke-dasharray="327 327" transform="rotate(-90 70 70)" />
+              </mask>
+            </defs>
+            <circle cx="70" cy="70" r="52" fill="none" stroke="var(--border)" stroke-width="20" />
+            <g [attr.mask]="'url(#pieSweep-' + mode + ')'">
+              @for (sl of pieSlices(); track sl.label) {
+              <circle class="pie-slice" cx="70" cy="70" r="52" fill="none" [attr.stroke]="sl.color" stroke-width="20"
+                [attr.stroke-dasharray]="sl.dashArray" [attr.stroke-dashoffset]="sl.dashOffset"
+                transform="rotate(-90 70 70)">
+                <title>{{ sl.label }}: {{ sl.count }} ({{ sl.pct }}%)</title>
+              </circle>
+              }
+            </g>
+          </svg>
+          }
+          <div class="pie-center">
+            <strong>{{ pieTotal() }}</strong>
+            <span>Users</span>
+          </div>
+        </div>
+
+        <div class="pie-legend">
+          @for (sl of pieSlices(); track sl.label; let idx = $index) {
+          <div class="legend-row" [style.animation-delay.ms]="idx * 70">
+            <div class="legend-left">
+              <span class="legend-dot" [style.background]="sl.color"></span>
+              <span>{{ sl.label }}</span>
+            </div>
+            <strong>{{ sl.count }} ({{ sl.pct }}%)</strong>
+          </div>
+          }
+        </div>
+      </div>
+    </div>
+    }
+  </div>
+  }
   }
 </div>

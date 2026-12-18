@@ -20,6 +20,10 @@ import { DataTableComponent } from '../../shared/components/data-table/data-tabl
 import { TableCellDirective, TableColumn } from '../../shared/components/data-table/data-table.types';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { IconComponent } from '../../shared/components/icon/icon.component';
+import {
+  CustomSelectComponent,
+  CustomSelectOption,
+} from '../../shared/components/custom-select/custom-select.component';
 
 @Component({
   selector: 'app-my-team',
@@ -31,6 +35,7 @@ import { IconComponent } from '../../shared/components/icon/icon.component';
     TableCellDirective,
     StatusBadgeComponent,
     IconComponent,
+    CustomSelectComponent,
   ],
   templateUrl: './my-team.component.html',
   styleUrl: './my-team.component.scss',
@@ -58,6 +63,38 @@ export class MyTeamComponent implements OnInit {
     if (!u || u.isAdmin) return this.roles();
     return this.roles().filter((r) => r.level < u.roleLevel);
   });
+
+  readonly managerOptions = computed<CustomSelectOption[]>(() => [
+    { label: `All My Scope (${this.auth.currentUser()?.name || ''})`, value: '' },
+    ...this.scopeManagers().map((m) => ({
+      label: `Manager: ${m.name} (${m.roleName})`,
+      value: String(m.id),
+    })),
+  ]);
+
+  readonly roleOptions = computed<CustomSelectOption[]>(() => [
+    { label: 'All Roles', value: '' },
+    ...this.filterableRoles().map((r) => ({
+      label: `${r.name} (${r.team})`,
+      value: String(r.id),
+    })),
+  ]);
+
+  readonly cityOptions = computed<CustomSelectOption[]>(() => [
+    { label: 'All Cities', value: '' },
+    ...this.cities().map((c) => ({ label: c.name, value: String(c.id) })),
+  ]);
+
+  readonly locationOptions = computed<CustomSelectOption[]>(() => [
+    { label: 'All Locations', value: '' },
+    ...this.locations().map((l) => ({ label: l.name, value: String(l.id) })),
+  ]);
+
+  readonly statusOptions: CustomSelectOption[] = [
+    { label: 'All Status', value: '' },
+    { label: 'Active', value: 'active' },
+    { label: 'Inactive', value: 'inactive' },
+  ];
 
   readonly managerFilter = signal('');
   readonly search = signal('');

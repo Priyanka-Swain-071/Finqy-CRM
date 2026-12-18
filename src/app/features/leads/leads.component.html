@@ -37,21 +37,23 @@
     </div>
 
     <div class="sim-controls">
-      <select class="sales-select" [ngModel]="selectedSalesId()" (ngModelChange)="onSimulatorSalesChange($event)">
-        @for (su of salesUsers(); track su.id) {
-        <option [ngValue]="su.id">
-          {{ su.name }} ({{ su.roleName }} · {{ su.cityName || 'No City' }})
-        </option>
-        }
-      </select>
+      <app-custom-select
+        class="sales-select"
+        ariaLabel="Select sales user"
+        placeholder="Select Sales User"
+        [options]="salesSelectOptions()"
+        [value]="selectedSalesId()"
+        (valueChange)="onSimulatorSalesChange($event)"
+      />
 
-      <select class="sales-select" [ngModel]="selectedLookupCityId()" (ngModelChange)="onSimulatorCityChange($event)">
-        @for (c of cities(); track c.id) {
-        <option [ngValue]="c.id">
-          City: {{ c.name }} ({{ c.locationName }})
-        </option>
-        }
-      </select>
+      <app-custom-select
+        class="sales-select"
+        ariaLabel="Select punched city"
+        placeholder="Select City"
+        [options]="citySelectOptions()"
+        [value]="selectedLookupCityId()"
+        (valueChange)="onSimulatorCityChange($event)"
+      />
     </div>
   </div>
 

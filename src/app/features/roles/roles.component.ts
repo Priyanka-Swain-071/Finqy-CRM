@@ -17,6 +17,10 @@ import { FormFieldChangeEvent, GlobalFormField } from '../../shared/components/g
 import { ModalComponent } from '../../shared/components/modal/modal.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { IconComponent } from '../../shared/components/icon/icon.component';
+import {
+  CustomSelectComponent,
+  CustomSelectOption,
+} from '../../shared/components/custom-select/custom-select.component';
 
 interface ReassignGroup {
   roleName?: string;
@@ -56,6 +60,7 @@ interface ReassignConflict {
     ModalComponent,
     StatusBadgeComponent,
     IconComponent,
+    CustomSelectComponent,
   ],
   templateUrl: './roles.component.html',
   styleUrl: './roles.component.scss',
@@ -427,6 +432,19 @@ export class RolesComponent implements OnInit {
     } finally {
       this.saving.set(false);
     }
+  }
+
+  candidateManagerOptions(group: ReassignGroup): CustomSelectOption[] {
+    return [
+      {
+        label: group.candidateManagers.length === 0 ? 'No active parent-role users' : 'Select New Manager',
+        value: '',
+      },
+      ...group.candidateManagers.map((mgr) => ({
+        label: `${mgr.name} (${mgr.role_name})`,
+        value: String(mgr.id),
+      })),
+    ];
   }
 
   setReassignment(userId: number, managerId: string): void {

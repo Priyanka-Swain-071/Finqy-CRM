@@ -140,12 +140,13 @@
 
   <div class="card filter-bar">
     @if (scopeManagers().length > 0) {
-      <select class="f-select" [ngModel]="managerFilter()" (ngModelChange)="managerFilter.set($event)">
-        <option value="">All My Scope ({{ auth.currentUser()?.name }})</option>
-        @for (m of scopeManagers(); track m.id) {
-          <option [value]="m.id">Manager: {{ m.name }} ({{ m.roleName }})</option>
-        }
-      </select>
+      <app-custom-select
+        class="f-select-ctrl f-select-wide"
+        ariaLabel="Filter by manager"
+        [options]="managerOptions()"
+        [value]="managerFilter()"
+        (valueChange)="managerFilter.set($event)"
+      />
     }
 
     <input
@@ -156,32 +157,37 @@
       (ngModelChange)="search.set($event)"
     />
 
-    <select class="f-select" [ngModel]="roleFilter()" (ngModelChange)="roleFilter.set($event)">
-      <option value="">All Roles</option>
-      @for (r of filterableRoles(); track r.id) {
-        <option [value]="r.id">{{ r.name }} ({{ r.team }})</option>
-      }
-    </select>
+    <app-custom-select
+      class="f-select-ctrl"
+      ariaLabel="Filter by role"
+      [options]="roleOptions()"
+      [value]="roleFilter()"
+      (valueChange)="roleFilter.set($event)"
+    />
 
-    <select class="f-select" [ngModel]="cityFilter()" (ngModelChange)="cityFilter.set($event)">
-      <option value="">All Cities</option>
-      @for (c of cities(); track c.id) {
-        <option [value]="c.id">{{ c.name }}</option>
-      }
-    </select>
+    <app-custom-select
+      class="f-select-ctrl"
+      ariaLabel="Filter by city"
+      [options]="cityOptions()"
+      [value]="cityFilter()"
+      (valueChange)="cityFilter.set($event)"
+    />
 
-    <select class="f-select" [ngModel]="locationFilter()" (ngModelChange)="locationFilter.set($event)">
-      <option value="">All Locations</option>
-      @for (l of locations(); track l.id) {
-        <option [value]="l.id">{{ l.name }}</option>
-      }
-    </select>
+    <app-custom-select
+      class="f-select-ctrl"
+      ariaLabel="Filter by location"
+      [options]="locationOptions()"
+      [value]="locationFilter()"
+      (valueChange)="locationFilter.set($event)"
+    />
 
-    <select class="f-select" [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event)">
-      <option value="">All Status</option>
-      <option value="active">Active</option>
-      <option value="inactive">Inactive</option>
-    </select>
+    <app-custom-select
+      class="f-select-ctrl"
+      ariaLabel="Filter by status"
+      [options]="statusOptions"
+      [value]="statusFilter()"
+      (valueChange)="statusFilter.set($event)"
+    />
   </div>
 
   @if (viewMode() === 'tree') {

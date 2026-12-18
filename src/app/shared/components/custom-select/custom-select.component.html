@@ -1,0 +1,36 @@
+<div class="cs-wrap" [class.open]="open()" [class.disabled]="disabled()">
+  <button
+    #triggerBtn
+    type="button"
+    class="cs-trigger"
+    [disabled]="disabled()"
+    [attr.aria-label]="ariaLabel() || placeholder()"
+    [attr.aria-expanded]="open()"
+    (click)="toggle($event)"
+  >
+    <span class="cs-text" [class.placeholder]="isPlaceholder()">{{ selectedLabel() }}</span>
+    <app-icon name="chevron-down" [size]="14" class="cs-arrow" />
+  </button>
+
+  @if (open()) {
+    <div
+      #menuEl
+      class="cs-menu"
+      [ngStyle]="menuStyle()"
+      (click)="$event.stopPropagation()"
+    >
+      @for (opt of options(); track opt.value ?? $index) {
+        <button
+          type="button"
+          class="cs-opt"
+          [class.selected]="isSelected(opt)"
+          [disabled]="opt.disabled"
+          [title]="opt.label"
+          (click)="select(opt)"
+        >
+          {{ opt.label }}
+        </button>
+      }
+    </div>
+  }
+</div>

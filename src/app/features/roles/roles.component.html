@@ -206,15 +206,14 @@
             {{ u.email }} · Current: {{ u.reporting_to_name || 'None' }}
           </div>
         </div>
-        <select class="reassign-select" [disabled]="group.candidateManagers.length === 0"
-          [ngModel]="reassignMap()[u.id] || ''" (ngModelChange)="setReassignment(u.id, $event)">
-          <option value="">
-            {{ group.candidateManagers.length === 0 ? 'No active parent-role users' : 'Select New Manager' }}
-          </option>
-          @for (mgr of group.candidateManagers; track mgr.id) {
-          <option [value]="mgr.id">{{ mgr.name }} ({{ mgr.role_name }})</option>
-          }
-        </select>
+        <app-custom-select
+          class="reassign-select"
+          ariaLabel="Select new manager"
+          [disabled]="group.candidateManagers.length === 0"
+          [options]="candidateManagerOptions(group)"
+          [value]="reassignMap()[u.id] || ''"
+          (valueChange)="setReassignment(u.id, $event)"
+        />
       </div>
       }
     }

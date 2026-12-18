@@ -98,7 +98,7 @@
   flex-wrap: wrap;
   gap: 10px;
 }
-.f-input, .f-select {
+.f-input {
   height: var(--control-height-sm);
   padding: 0 12px;
   border: 1px solid var(--border-strong);
@@ -106,13 +106,25 @@
   background: var(--bg-surface);
   font-family: var(--font-sans);
   font-size: var(--control-font-sm);
+  flex: 1 1 200px;
+  min-width: 0;
 }
-.f-input { flex: 1 1 200px; min-width: 0; }
-.f-select { min-width: 0; }
+.f-select-ctrl {
+  flex: 0 1 155px;
+  min-width: 130px;
+}
+.f-select-wide {
+  flex: 0 1 230px;
+  min-width: 190px;
+}
 
 @media (max-width: 640px) {
-  .f-input, .f-select {
+  .f-input,
+  .f-select-ctrl,
+  .f-select-wide {
+    flex: 1 1 100%;
     width: 100%;
+    min-width: 0;
   }
 }
 

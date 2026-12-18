@@ -29,14 +29,7 @@
 }
 
 .sales-select {
-  height: var(--control-height-sm);
-  padding: 0 12px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-strong);
-  background: var(--bg-surface);
-  font-family: var(--font-sans);
-  font-size: var(--control-font-sm);
-  font-weight: 600;
+  width: 240px;
   min-width: 210px;
   max-width: 260px;
 }

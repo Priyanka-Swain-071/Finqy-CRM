@@ -26,10 +26,12 @@ interface PieSlice {
 export class DashboardComponent implements OnInit {
   readonly auth = inject(AuthService);
   private readonly api = inject(ApiService);
+  readonly loading = signal(true);
   readonly stats = signal<DashboardSummary | null>(null);
   readonly charts = signal<DashboardCharts | null>(null);
   readonly pieMode = signal<'team' | 'status'>('team');
   readonly graph2Mode = signal<'department' | 'leads30d'>('department');
+  readonly skeletonBarHeights = [24, 48, 36, 62, 30, 74, 52, 42, 86, 58, 68, 92];
 
   readonly isOrgScope = computed(() => {
     const u = this.auth.currentUser();
@@ -113,6 +115,7 @@ export class DashboardComponent implements OnInit {
   );
 
   async ngOnInit(): Promise<void> {
+    this.loading.set(true);
     try {
       const res = await this.api.getDashboardSummary();
       this.stats.set(res.stats);
@@ -120,6 +123,8 @@ export class DashboardComponent implements OnInit {
         this.charts.set(res.charts);
       }
     } catch {
+    } finally {
+      this.loading.set(false);
     }
   }
 
