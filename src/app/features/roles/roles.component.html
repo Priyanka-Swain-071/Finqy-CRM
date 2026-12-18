@@ -54,6 +54,13 @@
         </div>
       </div>
       <div class="node-actions">
+        @if (node.reportsToRoleId) {
+        <button type="button" class="btn btn-secondary btn-xs" [disabled]="saving()"
+          [title]="'Move ' + node.name + ' above ' + node.reportsToRoleName"
+          (click)="$event.stopPropagation(); swapWithParent(node)">
+          <app-icon name="arrow-up" [size]="12" /> Move Above {{ node.reportsToRoleName }}
+        </button>
+        }
         <button type="button" class="btn btn-secondary btn-xs" (click)="$event.stopPropagation(); openCreate(node)">
           <app-icon name="plus" [size]="12" /> Insert Below
         </button>
@@ -117,6 +124,12 @@
 
     <ng-template appTableCell="actions" let-row="row">
       <div class="actions-cell">
+        @if (row.reportsToRoleId) {
+        <button type="button" class="btn btn-secondary btn-xs" [disabled]="saving()"
+          [title]="'Move ' + row.name + ' above ' + row.reportsToRoleName" (click)="swapWithParent(row)">
+          <app-icon name="arrow-up" [size]="13" /> Move Up
+        </button>
+        }
         <button type="button" class="btn btn-secondary btn-xs" (click)="openPermissions(row)">
           <app-icon name="shield-check" [size]="13" /> Permissions
         </button>
@@ -159,7 +172,7 @@
   @if (reassignConflict(); as conflict) {
   <div class="reassign-alert">
     {{ conflict.error }}
-    @if (conflict.candidateManagers.length === 0) {
+    @if (hasMissingCandidates(conflict)) {
     <div style="margin-top: 6px; font-weight: 600;">
       No active users hold the new parent role yet. Create the role first without moving subordinate roles, create at least one active user in User Management holding that role, and then link the subordinate role.
     </div>
@@ -167,24 +180,31 @@
   </div>
 
   <div class="reassign-list">
-    @for (u of conflict.affectedUsers; track u.id) {
-    <div class="reassign-row">
-      <div>
-        <strong>{{ u.name }}</strong>
-        <div class="u-sub">
-          {{ u.email }} · Current: {{ u.reporting_to_name || 'None' }}
-        </div>
+    @for (group of conflict.groups; track $index) {
+      @if (group.roleName && group.newParentRoleName) {
+      <div class="reassign-group-title">
+        {{ group.roleName }} users &rarr; select new {{ group.newParentRoleName }} manager
       </div>
-      <select class="reassign-select" [disabled]="conflict.candidateManagers.length === 0"
-        [ngModel]="reassignMap()[u.id] || ''" (ngModelChange)="setReassignment(u.id, $event)">
-        <option value="">
-          {{ conflict.candidateManagers.length === 0 ? 'No active parent-role users' : 'Select New Manager' }}
-        </option>
-        @for (mgr of conflict.candidateManagers; track mgr.id) {
-        <option [value]="mgr.id">{{ mgr.name }} ({{ mgr.role_name }})</option>
-        }
-      </select>
-    </div>
+      }
+      @for (u of group.affectedUsers; track u.id) {
+      <div class="reassign-row">
+        <div>
+          <strong>{{ u.name }}</strong>
+          <div class="u-sub">
+            {{ u.email }} · Current: {{ u.reporting_to_name || 'None' }}
+          </div>
+        </div>
+        <select class="reassign-select" [disabled]="group.candidateManagers.length === 0"
+          [ngModel]="reassignMap()[u.id] || ''" (ngModelChange)="setReassignment(u.id, $event)">
+          <option value="">
+            {{ group.candidateManagers.length === 0 ? 'No active parent-role users' : 'Select New Manager' }}
+          </option>
+          @for (mgr of group.candidateManagers; track mgr.id) {
+          <option [value]="mgr.id">{{ mgr.name }} ({{ mgr.role_name }})</option>
+          }
+        </select>
+      </div>
+      }
     }
   </div>
 
@@ -194,7 +214,7 @@
     </button>
     <button type="button" class="btn btn-primary" [disabled]="saving() || !allReassignmentsSelected(conflict)"
       (click)="confirmReassignments()">
-      Apply Reassignments &amp; Save Role
+      {{ conflict.mode === 'swap' ? 'Apply Reassignments & Move Role' : 'Apply Reassignments & Save Role' }}
     </button>
   </div>
   }

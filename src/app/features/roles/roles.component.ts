@@ -18,8 +18,9 @@ import { ModalComponent } from '../../shared/components/modal/modal.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge/status-badge.component';
 import { IconComponent } from '../../shared/components/icon/icon.component';
 
-interface ReassignConflict {
-  error: string;
+interface ReassignGroup {
+  roleName?: string;
+  newParentRoleName?: string;
   affectedUsers: Array<{
     id: number;
     name: string;
@@ -32,8 +33,15 @@ interface ReassignConflict {
     email: string;
     role_name: string;
   }>;
+}
+
+interface ReassignConflict {
+  error: string;
+  groups: ReassignGroup[];
+  mode: 'save' | 'swap';
   pendingPayload: Record<string, unknown>;
   editingRoleId: number | null;
+  swapRole?: RoleRecord;
 }
 
 @Component({
@@ -338,17 +346,26 @@ export class RolesComponent implements OnInit {
         error?: {
           code?: string;
           error?: string;
-          affectedUsers?: ReassignConflict['affectedUsers'];
-          candidateManagers?: ReassignConflict['candidateManagers'];
+          groups?: ReassignGroup[];
+          affectedUsers?: ReassignGroup['affectedUsers'];
+          candidateManagers?: ReassignGroup['candidateManagers'];
         };
       })?.error;
 
-      if (body?.code === 'REASSIGNMENT_REQUIRED' && body.affectedUsers) {
+      if (body?.code === 'REASSIGNMENT_REQUIRED' && (body.groups?.length || body.affectedUsers)) {
+        const groups: ReassignGroup[] = body.groups?.length
+          ? body.groups
+          : [
+              {
+                affectedUsers: body.affectedUsers || [],
+                candidateManagers: body.candidateManagers || [],
+              },
+            ];
         this.reassignMap.set({});
         this.reassignConflict.set({
           error: body.error || 'Manager reassignment required.',
-          affectedUsers: body.affectedUsers,
-          candidateManagers: body.candidateManagers || [],
+          groups,
+          mode: 'save',
           pendingPayload: payload,
           editingRoleId: editing ? editing.id : null,
         });
@@ -360,19 +377,76 @@ export class RolesComponent implements OnInit {
     }
   }
 
+  async swapWithParent(role: RoleRecord, reassignments?: Record<number, number>): Promise<void> {
+    if (!role.reportsToRoleId) return;
+    this.saving.set(true);
+    try {
+      const res = await this.api.swapRoleWithParent(role.id, reassignments);
+      this.toast.success('Hierarchy Updated', res.message);
+      this.reassignConflict.set(null);
+      await this.loadRoles();
+      const currentRoleId = this.auth.currentUser()?.roleId;
+      if (currentRoleId === role.id || currentRoleId === role.reportsToRoleId) {
+        await this.auth.refreshMe();
+      }
+    } catch (err: unknown) {
+      const body = (err as {
+        error?: {
+          code?: string;
+          error?: string;
+          groups?: ReassignGroup[];
+          affectedUsers?: ReassignGroup['affectedUsers'];
+          candidateManagers?: ReassignGroup['candidateManagers'];
+        };
+      })?.error;
+
+      if (body?.code === 'REASSIGNMENT_REQUIRED' && (body.groups?.length || body.affectedUsers)) {
+        const groups: ReassignGroup[] = body.groups?.length
+          ? body.groups
+          : [
+              {
+                affectedUsers: body.affectedUsers || [],
+                candidateManagers: body.candidateManagers || [],
+              },
+            ];
+        this.reassignMap.set({});
+        this.reassignConflict.set({
+          error: body.error || 'Manager reassignment required.',
+          groups,
+          mode: 'swap',
+          pendingPayload: {},
+          editingRoleId: role.id,
+          swapRole: role,
+        });
+      } else {
+        this.toast.error('Move Blocked', body?.error || 'Could not move role above parent.');
+      }
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
   setReassignment(userId: number, managerId: string): void {
     this.reassignMap.update((prev) => ({ ...prev, [userId]: Number(managerId) }));
   }
 
+  hasMissingCandidates(conflict: ReassignConflict): boolean {
+    return conflict.groups.some((g) => g.affectedUsers.length > 0 && g.candidateManagers.length === 0);
+  }
+
   allReassignmentsSelected(conflict: ReassignConflict): boolean {
-    if (conflict.candidateManagers.length === 0) return false;
+    if (this.hasMissingCandidates(conflict)) return false;
     const map = this.reassignMap();
-    return conflict.affectedUsers.every((u) => Boolean(map[u.id]));
+    return conflict.groups.every((g) => g.affectedUsers.every((u) => Boolean(map[u.id])));
   }
 
   async confirmReassignments(): Promise<void> {
     const conflict = this.reassignConflict();
     if (!conflict) return;
+    if (conflict.mode === 'swap' && conflict.swapRole) {
+      await this.swapWithParent(conflict.swapRole, this.reassignMap());
+      return;
+    }
     await this.saveRole(conflict.pendingPayload, this.reassignMap());
   }
 

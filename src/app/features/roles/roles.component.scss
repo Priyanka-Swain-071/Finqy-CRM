@@ -137,6 +137,14 @@
   max-height: 280px;
   overflow-y: auto;
 }
+.reassign-group-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--primary);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-top: 6px;
+}
 .reassign-row {
   display: flex;
   align-items: center;

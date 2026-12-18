@@ -33,7 +33,8 @@ export type IconName =
   | 'filter'
   | 'clock'
   | 'sun'
-  | 'moon';
+  | 'moon'
+  | 'arrow-up';
 
 @Component({
   selector: 'app-icon',

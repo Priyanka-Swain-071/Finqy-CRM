@@ -209,6 +209,15 @@ export class ApiService {
     );
   }
 
+  swapRoleWithParent(id: number, reassignments?: Record<number, number>) {
+    return firstValueFrom(
+      this.http.post<{ message: string; role: RoleRecord; roles: RoleRecord[] }>(
+        `${this.baseUrl}/roles/${id}/swap-with-parent`,
+        reassignments ? { reassignments } : {}
+      )
+    );
+  }
+
   toggleRoleStatus(id: number, isActive: boolean) {
     return firstValueFrom(
       this.http.patch<{ message: string }>(`${this.baseUrl}/roles/${id}/status`, { isActive })

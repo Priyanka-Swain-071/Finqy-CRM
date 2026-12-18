@@ -998,3 +998,47 @@ test('16. Auth uses HttpOnly SameSite=Strict cookies with refresh rotation and s
   const postLogoutRefresh = await api('POST', '/api/auth/refresh', {}, refreshRes.cookieHeader);
   assert.equal(postLogoutRefresh.status, 401);
 });
+
+test('17. Swap role with parent moves TM above AM in one atomic step with grouped manager reassignments', async () => {
+  const admin = await login('admin@company.com');
+  const rolesRes = await api('GET', '/api/roles', null, admin.token);
+  const rh = rolesRes.data.items.find((r) => r.name === 'RH');
+  const am = rolesRes.data.items.find((r) => r.name === 'AM');
+  const tm = rolesRes.data.items.find((r) => r.name === 'TM');
+  const bh = rolesRes.data.items.find((r) => r.name === 'BH');
+  assert.ok(rh && am && tm && bh);
+
+  // Top-level role cannot move above parent
+  const topErr = await api('POST', `/api/roles/${bh.id}/swap-with-parent`, {}, admin.token);
+  assert.equal(topErr.status, 400);
+
+  // Calling swap without reassignments returns 409 REASSIGNMENT_REQUIRED with 2 groups (TM -> RH, AM -> TM)
+  const conflict = await api('POST', `/api/roles/${tm.id}/swap-with-parent`, {}, admin.token);
+  assert.equal(conflict.status, 409);
+  assert.equal(conflict.data.code, 'REASSIGNMENT_REQUIRED');
+  assert.equal(conflict.data.groups.length, 2);
+
+  const tmGroup = conflict.data.groups.find((g) => g.roleName === 'TM');
+  const amGroup = conflict.data.groups.find((g) => g.roleName === 'AM');
+  assert.ok(tmGroup && amGroup);
+  assert.equal(tmGroup.newParentRoleName, 'RH');
+  assert.equal(amGroup.newParentRoleName, 'TM');
+
+  const reassignments = {};
+  for (const u of tmGroup.affectedUsers) {
+    reassignments[u.id] = tmGroup.candidateManagers[0].id;
+  }
+  for (const u of amGroup.affectedUsers) {
+    reassignments[u.id] = amGroup.candidateManagers[0].id;
+  }
+
+  // Apply swap atomically
+  const swapped = await api('POST', `/api/roles/${tm.id}/swap-with-parent`, { reassignments }, admin.token);
+  assert.equal(swapped.status, 200, JSON.stringify(swapped.data));
+
+  const tmAfter = swapped.data.roles.find((r) => r.id === tm.id);
+  const amAfter = swapped.data.roles.find((r) => r.id === am.id);
+  assert.equal(tmAfter.reportsToRoleId, rh.id);
+  assert.equal(amAfter.reportsToRoleId, tm.id);
+  assert.ok(tmAfter.level > amAfter.level, 'TM level should now be higher than AM level');
+});

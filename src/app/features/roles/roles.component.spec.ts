@@ -60,6 +60,7 @@ describe('RolesComponent', () => {
       'getRolesTree',
       'createRole',
       'updateRole',
+      'swapRoleWithParent',
       'updateRolePermissions',
       'toggleRoleStatus',
     ]);
@@ -70,6 +71,11 @@ describe('RolesComponent', () => {
     });
     apiSpy.createRole.and.resolveTo({ message: 'Role created', role: sampleRoles[0], roles: sampleRoles });
     apiSpy.updateRole.and.resolveTo({ message: 'Role updated', role: sampleRoles[0], roles: sampleRoles });
+    apiSpy.swapRoleWithParent.and.resolveTo({
+      message: 'Moved "Area Manager" above "Regional Head".',
+      role: sampleRoles[1],
+      roles: sampleRoles,
+    });
     apiSpy.toggleRoleStatus.and.resolveTo({ message: 'Role status changed' });
 
     toastSpy = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'info', 'warning']);
@@ -160,5 +166,56 @@ describe('RolesComponent', () => {
     await comp.toggleStatus(sampleRoles[0]);
     expect(apiSpy.toggleRoleStatus).toHaveBeenCalledWith(1, false);
     expect(toastSpy.success).toHaveBeenCalledWith('Role Status Updated', 'Role status changed');
+  });
+
+  it('should swap a role with its parent and handle grouped REASSIGNMENT_REQUIRED conflicts', async () => {
+    apiSpy.swapRoleWithParent.and.rejectWith({
+      error: {
+        code: 'REASSIGNMENT_REQUIRED',
+        error: 'Reassign managers to swap',
+        groups: [
+          {
+            roleName: 'TM',
+            newParentRoleName: 'RH',
+            affectedUsers: [{ id: 10, name: 'TM One', email: 'tm1@company.com' }],
+            candidateManagers: [{ id: 20, name: 'RH One', email: 'rh1@company.com', role_name: 'RH' }],
+          },
+          {
+            roleName: 'AM',
+            newParentRoleName: 'TM',
+            affectedUsers: [{ id: 11, name: 'AM One', email: 'am1@company.com' }],
+            candidateManagers: [{ id: 10, name: 'TM One', email: 'tm1@company.com', role_name: 'TM' }],
+          },
+        ],
+      },
+    });
+
+    const fixture = TestBed.createComponent(RolesComponent);
+    const comp = fixture.componentInstance;
+    await comp.ngOnInit();
+
+    await comp.swapWithParent(sampleRoles[1]);
+
+    const conflict = comp.reassignConflict();
+    expect(conflict).not.toBeNull();
+    expect(conflict!.mode).toBe('swap');
+    expect(conflict!.groups.length).toBe(2);
+    expect(comp.allReassignmentsSelected(conflict!)).toBeFalse();
+
+    comp.setReassignment(10, '20');
+    expect(comp.allReassignmentsSelected(conflict!)).toBeFalse();
+
+    comp.setReassignment(11, '10');
+    expect(comp.allReassignmentsSelected(conflict!)).toBeTrue();
+
+    apiSpy.swapRoleWithParent.and.resolveTo({
+      message: 'Moved "Area Manager" above "Regional Head".',
+      role: sampleRoles[1],
+      roles: sampleRoles,
+    });
+    await comp.confirmReassignments();
+
+    expect(apiSpy.swapRoleWithParent).toHaveBeenCalledWith(2, { 10: 20, 11: 10 });
+    expect(comp.reassignConflict()).toBeNull();
   });
 });

@@ -471,6 +471,177 @@ router.put(
   })
 );
 
+router.post(
+  '/:id/swap-with-parent',
+  requirePermission('Roles', 'Update'),
+  asyncHandler(async (req, res) => {
+    const roleId = Number(req.params.id);
+    const reassignments = req.body?.reassignments || {};
+
+    const role = await queryOne('SELECT * FROM roles WHERE id = ?', [roleId]);
+    if (!role) return res.status(404).json({ error: 'Role not found.' });
+    if (!role.reports_to_role_id) {
+      return res.status(400).json({
+        error: `Role "${role.name}" is already a top-level role and has no parent to move above.`,
+      });
+    }
+
+    const parent = await queryOne('SELECT * FROM roles WHERE id = ?', [role.reports_to_role_id]);
+    if (!parent) {
+      return res.status(404).json({ error: 'Parent role not found.' });
+    }
+
+    const grandParentId = parent.reports_to_role_id || null;
+    const grandParent = grandParentId
+      ? await queryOne('SELECT id, name FROM roles WHERE id = ?', [grandParentId])
+      : null;
+
+    const txResult = await withTransaction(async (conn) => {
+      const roleCheck = await findBrokenUsersForRoleParentChange(role.id, grandParentId, conn);
+      const parentCheck = await findBrokenUsersForRoleParentChange(parent.id, role.id, conn);
+
+      if (grandParentId && roleCheck.affectedUsers.length > 0 && roleCheck.candidateManagers.length === 0) {
+        const err = new Error(
+          `Cannot move "${role.name}" above "${parent.name}": ${roleCheck.affectedUsers.length} user(s) hold "${role.name}", and there are no active users holding "${grandParent?.name}" to reassign them to.`
+        );
+        err.statusCode = 409;
+        err.payload = {
+          code: 'NO_PARENT_MANAGERS',
+          error: err.message,
+          affectedUsers: roleCheck.affectedUsers,
+        };
+        throw err;
+      }
+
+      if (parentCheck.affectedUsers.length > 0 && parentCheck.candidateManagers.length === 0) {
+        const err = new Error(
+          `Cannot move "${role.name}" above "${parent.name}": ${parentCheck.affectedUsers.length} user(s) hold "${parent.name}", and there are no active users holding "${role.name}" to reassign them to.`
+        );
+        err.statusCode = 409;
+        err.payload = {
+          code: 'NO_PARENT_MANAGERS',
+          error: err.message,
+          affectedUsers: parentCheck.affectedUsers,
+        };
+        throw err;
+      }
+
+      const groups = [];
+      if (grandParentId && roleCheck.affectedUsers.length > 0) {
+        groups.push({
+          roleId: role.id,
+          roleName: role.name,
+          newParentRoleId: grandParentId,
+          newParentRoleName: grandParent?.name || 'None (Top)',
+          affectedUsers: roleCheck.affectedUsers,
+          candidateManagers: roleCheck.candidateManagers,
+        });
+      }
+      if (parentCheck.affectedUsers.length > 0) {
+        groups.push({
+          roleId: parent.id,
+          roleName: parent.name,
+          newParentRoleId: role.id,
+          newParentRoleName: role.name,
+          affectedUsers: parentCheck.affectedUsers,
+          candidateManagers: parentCheck.candidateManagers,
+        });
+      }
+
+      const allMissing = groups.some((g) =>
+        g.affectedUsers.some((u) => !Number(reassignments[u.id] || reassignments[String(u.id)]))
+      );
+
+      if (groups.length > 0 && allMissing) {
+        const totalAffected = groups.reduce((sum, g) => sum + g.affectedUsers.length, 0);
+        const err = new Error(
+          `Moving "${role.name}" above "${parent.name}" affects ${totalAffected} user(s). Reassign their Reporting To managers to preserve valid reporting lines.`
+        );
+        err.statusCode = 409;
+        err.payload = {
+          code: 'REASSIGNMENT_REQUIRED',
+          error: err.message,
+          groups,
+          affectedUsers: groups.flatMap((g) => g.affectedUsers),
+          candidateManagers: groups.length === 1 ? groups[0].candidateManagers : [],
+        };
+        throw err;
+      }
+
+      if (roleCheck.affectedUsers.length > 0) {
+        const appliedRole = await applyManagerReassignments(
+          roleCheck.affectedUsers,
+          grandParentId,
+          reassignments,
+          conn
+        );
+        if (appliedRole.error) {
+          const err = new Error(appliedRole.error);
+          err.statusCode = 409;
+          err.payload = {
+            code: 'REASSIGNMENT_REQUIRED',
+            error: appliedRole.error,
+            groups,
+            affectedUsers: groups.flatMap((g) => g.affectedUsers),
+            candidateManagers: groups.length === 1 ? groups[0].candidateManagers : [],
+          };
+          throw err;
+        }
+      }
+
+      if (parentCheck.affectedUsers.length > 0) {
+        const appliedParent = await applyManagerReassignments(
+          parentCheck.affectedUsers,
+          role.id,
+          reassignments,
+          conn
+        );
+        if (appliedParent.error) {
+          const err = new Error(appliedParent.error);
+          err.statusCode = 409;
+          err.payload = {
+            code: 'REASSIGNMENT_REQUIRED',
+            error: appliedParent.error,
+            groups,
+            affectedUsers: groups.flatMap((g) => g.affectedUsers),
+            candidateManagers: groups.length === 1 ? groups[0].candidateManagers : [],
+          };
+          throw err;
+        }
+      }
+
+      await execute('UPDATE roles SET reports_to_role_id = ?, updated_at = NOW() WHERE id = ?', [
+        grandParentId,
+        role.id,
+      ], conn);
+      await execute('UPDATE roles SET reports_to_role_id = ?, updated_at = NOW() WHERE id = ?', [
+        role.id,
+        parent.id,
+      ], conn);
+
+      await recomputeRoleLevels(conn);
+      const roles = await getAllRolesFormatted(conn);
+      return { roles };
+    }).catch((err) => {
+      if (err.statusCode === 409 || err.statusCode === 400) {
+        return { errorStatus: err.statusCode, conflict: err.payload };
+      }
+      throw err;
+    });
+
+    if (txResult.conflict) {
+      return res.status(txResult.errorStatus || 409).json(txResult.conflict);
+    }
+
+    const updated = txResult.roles.find((r) => r.id === roleId);
+    res.json({
+      message: `Moved "${role.name}" above "${parent.name}". Hierarchy levels recalculated.`,
+      role: updated,
+      roles: txResult.roles,
+    });
+  })
+);
+
 router.patch(
   '/:id/permissions',
   requirePermission('Roles', 'Update'),
