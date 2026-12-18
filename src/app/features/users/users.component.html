@@ -102,7 +102,6 @@
   </ng-template>
 </app-data-table>
 
-<!-- Create / Edit User Modal -->
 <app-modal
   [open]="formOpen()"
   [title]="editingUser() ? 'Edit User: ' + editingUser()!.name : 'Create New User'"
@@ -121,7 +120,6 @@
   />
 </app-modal>
 
-<!-- View User Modal -->
 <app-modal
   [open]="!!viewingUser()"
   [title]="viewingUser()?.name || 'User Profile'"

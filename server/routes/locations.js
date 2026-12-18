@@ -7,8 +7,6 @@ const router = express.Router();
 
 router.use(requireAuth);
 
-// ==================== STATES ====================
-
 router.get(
   '/states',
   asyncHandler(async (req, res) => {
@@ -104,8 +102,6 @@ router.patch(
     res.json({ message: `State "${existing.name}" ${nextActive ? 'activated' : 'deactivated'}.` });
   })
 );
-
-// ==================== LOCATIONS (HUBS) ====================
 
 router.get(
   '/hubs',
@@ -216,8 +212,6 @@ router.patch(
     res.json({ message: `Location "${existing.name}" ${nextActive ? 'activated' : 'deactivated'}.` });
   })
 );
-
-// ==================== CITIES ====================
 
 router.get(
   '/cities',

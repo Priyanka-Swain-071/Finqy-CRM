@@ -13,14 +13,12 @@ async function seedDatabase() {
   }
 
   await withTransaction(async (conn) => {
-    // 1. Seed States
     const mhId = (await execute('INSERT INTO states (name, code, is_active) VALUES (?, ?, 1)', ['Maharashtra', 'MH'], conn)).insertId;
     const kaId = (await execute('INSERT INTO states (name, code, is_active) VALUES (?, ?, 1)', ['Karnataka', 'KA'], conn)).insertId;
     const gjId = (await execute('INSERT INTO states (name, code, is_active) VALUES (?, ?, 1)', ['Gujarat', 'GJ'], conn)).insertId;
     const tnId = (await execute('INSERT INTO states (name, code, is_active) VALUES (?, ?, 1)', ['Tamil Nadu', 'TN'], conn)).insertId;
     const dlId = (await execute('INSERT INTO states (name, code, is_active) VALUES (?, ?, 1)', ['Delhi NCR', 'DL'], conn)).insertId;
 
-    // 2. Seed Locations
     const loc1Id = (
       await execute(
         'INSERT INTO locations (name, description, is_active) VALUES (?, ?, 1)',
@@ -43,7 +41,6 @@ async function seedDatabase() {
       )
     ).insertId;
 
-    // 3. Seed Cities (each linked to state and location)
     const mumbaiId = (await execute('INSERT INTO cities (name, state_id, location_id, is_active) VALUES (?, ?, ?, 1)', ['Mumbai', mhId, loc1Id], conn)).insertId;
     const puneId = (await execute('INSERT INTO cities (name, state_id, location_id, is_active) VALUES (?, ?, ?, 1)', ['Pune', mhId, loc1Id], conn)).insertId;
     await execute('INSERT INTO cities (name, state_id, location_id, is_active) VALUES (?, ?, ?, 1)', ['Thane', mhId, loc1Id], conn);
@@ -53,7 +50,6 @@ async function seedDatabase() {
     const chennaiId = (await execute('INSERT INTO cities (name, state_id, location_id, is_active) VALUES (?, ?, ?, 1)', ['Chennai', tnId, loc2Id], conn)).insertId;
     await execute('INSERT INTO cities (name, state_id, location_id, is_active) VALUES (?, ?, ?, 1)', ['New Delhi', dlId, loc3Id], conn);
 
-    // 4. Seed Roles (with JSON module-action permissions)
     const adminPerms = JSON.stringify(getDefaultPermissionsForRole({ team: 'System', isAdmin: 1, isHr: 0 }));
     const hrPerms = JSON.stringify(getDefaultPermissionsForRole({ team: 'System', isAdmin: 0, isHr: 1 }));
     const salesPerms = JSON.stringify(getDefaultPermissionsForRole({ team: 'Sales', isAdmin: 0, isHr: 0 }));
@@ -77,7 +73,6 @@ async function seedDatabase() {
 
     await recomputeRoleLevels(conn);
 
-    // 5. Seed Users
     const defaultHash = hashPassword('Password@123');
     const userSql = `INSERT INTO users (name, email, phone, password_hash, role_id, reporting_to_id, city_id, location_id, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
@@ -101,14 +96,12 @@ async function seedDatabase() {
     await execute(userSql, ['Neha Kapoor (Deputy Checker)', 'dchecker.west@company.com', '9800000016', defaultHash, deputyCheckerRoleId, checkerWestId, null, loc1Id, 1], conn);
     await execute(userSql, ['Siddharth Bose (Finance South)', 'finance.south@company.com', '9800000017', defaultHash, financeRoleId, bhId, null, loc2Id, 1], conn);
 
-    // 6. Seed Sample Leads (with punched city_id and B2B RTO -> Checker workflow status)
     const leadSql = `INSERT INTO leads (lead_code, customer_name, customer_phone, vehicle_number, product_name, amount, stage, ops_status, owner_user_id, city_id, created_by_user_id, rto_action_by_user_id, rto_action_at, rto_remark) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
     await execute(leadSql, ['LD-1001', 'Ramesh Gupta', '9911001101', 'MH01AB1001', 'Commercial Fleet Loan', 1450000, 'RTO Verified', 'Pending Checker', tm1Id, mumbaiId, tm1Id, rtoWestId, new Date(), 'RTO & RC docs verified; forwarded to Checker'], conn);
     await execute(leadSql, ['LD-1002', 'Pooja Malhotra', '9911001102', 'MH02CD1002', 'Auto Refinance Prime', 680000, 'Docs Submitted', 'Pending RTO', tm1Id, mumbaiId, tm1Id, null, null, null], conn);
     await execute(leadSql, ['LD-1003', 'Karthik Subramanian', '9911001103', 'KA01EF1003', 'Heavy EV Credit Line', 2100000, 'Credit Review', 'Pending RTO', tm3Id, bengaluruId, tm3Id, null, null, null], conn);
     await execute(leadSql, ['LD-1004', 'Divya Krishnan', '9911001104', 'KA03GH1004', 'Two-Wheeler Dealer Fleet', 420000, 'New', 'Pending RTO', tm3Id, bengaluruId, tm3Id, null, null, null], conn);
 
-    // 7. Seed One Sample Pending Portal Activation Request
     const reqId = (
       await execute(
         `INSERT INTO portal_activation_requests (target_user_id, raised_by_user_id, reason, status) VALUES (?, ?, ?, 'Pending')`,

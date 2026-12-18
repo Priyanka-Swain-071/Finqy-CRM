@@ -65,7 +65,7 @@ export function evaluatePasswordStrength(password: string | null | undefined): P
 
 export const strongPasswordValidator: ValidatorFn = (control: AbstractControl): ValidationErrors | null => {
   const value = String(control.value || '');
-  if (!value) return null; // Let Validators.required handle empty values
+  if (!value) return null;
   const report = evaluatePasswordStrength(value);
   if (report.isValid) return null;
   return { weakPassword: report.checks };

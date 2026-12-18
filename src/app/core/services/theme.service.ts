@@ -50,7 +50,6 @@ export class ThemeService {
     try {
       localStorage.setItem(this.storageKey(userId), mode);
     } catch {
-      // Ignore storage quota / privacy mode errors
     }
   }
 

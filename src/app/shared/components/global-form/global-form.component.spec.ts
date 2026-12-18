@@ -55,7 +55,6 @@ describe('GlobalFormComponent', () => {
     expect(comp.hasError('name')).toBeTrue();
     expect(comp.getErrorMessage(fields[0])).toBe('Full Name is required.');
 
-    // When only 1 field is invalid, show its clean error message without repeating the label
     toastSpy.error.calls.reset();
     comp.form.patchValue({ email: 'arjun@company.com', phone: '9800000001' });
     comp.onSubmit();

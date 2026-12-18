@@ -25,7 +25,6 @@
 </div>
 
 @if (auth.canViewLeadVisibilityExplorer()) {
-  <!-- Reusable Lookup Explorer -->
   <div class="card lookup-card">
   <div class="card-header">
     <div>
@@ -138,7 +137,6 @@
   </div>
 }
 
-<!-- Leads Visible to Current Logged-in User -->
 <app-data-table
   [columns]="columns"
   [rows]="leads()"
@@ -244,7 +242,6 @@
   </ng-template>
 </app-data-table>
 
-<!-- Punch / Edit Lead Modal -->
 <app-modal
   [open]="createOpen()"
   [title]="editingLead() ? 'Edit Lead ' + editingLead()!.lead_code : 'Punch New Lead'"
@@ -264,7 +261,6 @@
   />
 </app-modal>
 
-<!-- Ops Action Modal (RTO Verify / Checker Approve / Reject) -->
 <app-modal
   [open]="!!pendingOpsAction()"
   [title]="opsModalTitle()"

@@ -211,7 +211,6 @@ async function createApp() {
         });
       }
 
-      // Scoped dashboard for non-org roles (TM, AM, RH, ZH, Operation users)
       const [visibleLeads, downlineIds] = await Promise.all([
         getVisibleLeadsForUser(req.user),
         req.user.roleLevel > 1 ? getDownlineUserIds(req.user.id, false) : Promise.resolve(new Set()),

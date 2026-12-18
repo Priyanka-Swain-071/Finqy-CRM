@@ -113,12 +113,11 @@ describe('RolesComponent', () => {
     const comp = fixture.componentInstance;
     await comp.ngOnInit();
 
-    comp.openEdit(sampleRoles[1]); // Area Manager (Sales, reports to Regional Head)
+    comp.openEdit(sampleRoles[1]);
     const childField = comp.formFields().find((f) => f.key === 'reparentChildRoleIds');
-    // Regional Head is ancestor, Area Manager is self, RTO Officer is Operation -> none left
     expect(childField?.options?.length).toBe(0);
 
-    comp.openCreate(sampleRoles[0]); // Sales team
+    comp.openCreate(sampleRoles[0]);
     const salesChildField = comp.formFields().find((f) => f.key === 'reparentChildRoleIds');
     expect(salesChildField?.options?.map((o) => o.label)).toEqual(['Area Manager', 'Regional Head']);
   });

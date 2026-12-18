@@ -186,7 +186,6 @@ h1, h2, h3, h4 {
   letter-spacing: -0.02em;
 }
 
-/* Shared Layout & Card Primitives */
 .page-header {
   display: flex;
   flex-wrap: wrap;
@@ -231,7 +230,6 @@ h1, h2, h3, h4 {
   padding: 22px;
 }
 
-/* Global Buttons */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -329,7 +327,6 @@ h1, h2, h3, h4 {
   }
 }
 
-/* Segmented Tabs */
 .tabs-bar {
   display: inline-flex;
   background: var(--bg-surface);
@@ -368,7 +365,6 @@ h1, h2, h3, h4 {
   }
 }
 
-/* Scrollbar polish */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;

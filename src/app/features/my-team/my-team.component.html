@@ -33,7 +33,6 @@
   </div>
 </div>
 
-<!-- Server-Enforced URL Scope Error Alert -->
 @if (scopeError()) {
   <div class="scope-error-card animate-in">
     <div class="err-icon"><app-icon name="lock" [size]="22" /></div>
@@ -47,7 +46,6 @@
   </div>
 }
 
-<!-- Selected Downline Member Detail Drawer/Card -->
 @if (selectedMember(); as detail) {
   <div class="card detail-card animate-in">
     <div class="card-header">
@@ -70,7 +68,6 @@
   </div>
 }
 
-<!-- Headcount & Active/Inactive Summary -->
 @if (teamData(); as data) {
   <div class="summary-strip">
     <div class="sum-card total">
@@ -91,7 +88,6 @@
     }
   </div>
 
-  <!-- Filter Bar for Tree + List -->
   <div class="card filter-bar">
     @if (scopeManagers().length > 0) {
       <select class="f-select" [ngModel]="managerFilter()" (ngModelChange)="managerFilter.set($event)">

@@ -54,7 +54,6 @@ export class AuthService {
       localStorage.removeItem(LEGACY_TOKEN_KEY);
       localStorage.removeItem(LEGACY_USER_KEY);
     } catch {
-      // Ignore storage access errors
     }
   }
 
@@ -107,7 +106,6 @@ export class AuthService {
       this._user.set(res.user);
       this.unreadNotifications.set(res.unreadNotifications);
     } catch {
-      // Handled by interceptor if 401
     }
   }
 
@@ -185,7 +183,6 @@ export class AuthService {
         this.http.post<{ message: string }>(`${this.apiBase}/auth/logout`, {}, { withCredentials: true })
       );
     } catch {
-      // Always clear local session even if server request fails
     } finally {
       this.clearSession(redirect);
     }

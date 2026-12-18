@@ -11,6 +11,5 @@ import { ThemeService } from './core/services/theme.service';
   templateUrl: './app.component.html',
 })
 export class AppComponent {
-  // Initialize user-wise theme synchronization on boot
   readonly theme = inject(ThemeService);
 }

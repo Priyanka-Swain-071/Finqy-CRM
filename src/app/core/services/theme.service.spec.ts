@@ -40,7 +40,6 @@ describe('ThemeService', () => {
   });
 
   it('should toggle theme and persist preference per user independently', () => {
-    // User 1 sets dark mode
     currentUserSig.set({ id: 1, name: 'Admin' } as AuthUser);
     TestBed.flushEffects();
     expect(service.theme()).toBe('light');
@@ -51,13 +50,11 @@ describe('ThemeService', () => {
     expect(localStorage.getItem('nexus_theme_user_1')).toBe('dark');
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
 
-    // Switch to User 8 (should default to light without overwriting User 1)
     currentUserSig.set({ id: 8, name: 'Arjun' } as AuthUser);
     TestBed.flushEffects();
     expect(service.theme()).toBe('light');
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
 
-    // Switch back to User 1 (restores dark mode automatically)
     currentUserSig.set({ id: 1, name: 'Admin' } as AuthUser);
     TestBed.flushEffects();
     expect(service.theme()).toBe('dark');

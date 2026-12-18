@@ -209,10 +209,8 @@ describe('ShellComponent', () => {
     const fixture = TestBed.createComponent(ShellComponent);
     const comp = fixture.componentInstance;
 
-    // Admin sees it
     expect(comp.canShowPersonaSwitcher()).toBeTrue();
 
-    // TM (Sales level 1) does not see it
     authMock.currentUser.set({
       ...authMock.currentUser()!,
       id: 8,
@@ -224,7 +222,6 @@ describe('ShellComponent', () => {
     });
     expect(comp.canShowPersonaSwitcher()).toBeFalse();
 
-    // Operation manager (PDD, level 2) does not see it
     authMock.currentUser.set({
       ...authMock.currentUser()!,
       id: 12,
@@ -236,7 +233,6 @@ describe('ShellComponent', () => {
     });
     expect(comp.canShowPersonaSwitcher()).toBeFalse();
 
-    // Sales manager (AM, level 2) sees it only when they have an active report
     authMock.currentUser.set({
       ...authMock.currentUser()!,
       id: 6,

@@ -1,10 +1,5 @@
 const { query, execute } = require('../db');
 
-/**
- * Role & User Hierarchy Service (MySQL 8.0 async)
- * All hierarchy logic is purely data-driven from the `roles` and `users` tables.
- */
-
 async function recomputeRoleLevels(conn = null) {
   const roles = await query('SELECT id, reports_to_role_id FROM roles', [], conn);
   const childrenMap = new Map();

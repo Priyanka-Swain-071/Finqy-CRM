@@ -1,9 +1,6 @@
 const { query, queryOne } = require('../db');
 const { getDownlineUserIds } = require('./hierarchy');
 
-/**
- * Walk reporting_to_id upward from a user to return their Sales reporting managers (AM -> RH -> ZH -> BH).
- */
 async function getSalesReportingUpline(userId) {
   const rows = await query(
     `SELECT u.id, u.name, u.email, u.reporting_to_id, u.is_active,
@@ -38,12 +35,6 @@ async function getSalesReportingUpline(userId) {
   return upline;
 }
 
-/**
- * Reusable Lead Visibility Lookup Service (MySQL 8.0 async)
- * Implements:
- *   - Sales Hierarchy: Sales Owner (e.g. TM) -> Reporting Managers (AM -> RH -> ...)
- *   - Ops Routing: Lead City (or Sales User City) -> Location -> Operation Users (RTO -> Checker)
- */
 async function lookupOperationUsersForSalesUser(salesUserId, cityIdOverride = null) {
   const salesUser = await queryOne(
     `SELECT u.id, u.name, u.email, u.is_active, u.city_id,

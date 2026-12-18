@@ -120,7 +120,6 @@ export class DashboardComponent implements OnInit {
         this.charts.set(res.charts);
       }
     } catch {
-      // handled
     }
   }
 

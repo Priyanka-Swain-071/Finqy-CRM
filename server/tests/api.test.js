@@ -299,7 +299,6 @@ test('6. My Team downline scope: leaf roles blocked, managers see only subordina
   const forbidden = await api('GET', `/api/team/users/${tm3.id}`, null, am1.token);
   assert.equal(forbidden.status, 403);
 
-  // RH1 sees only AM and TM below RH (no RH self, no ZH, no BH)
   const rh1 = await login('rh1@company.com');
   const rhTeam = await api('GET', '/api/team/my-team', null, rh1.token);
   assert.equal(rhTeam.status, 200);
@@ -310,7 +309,6 @@ test('6. My Team downline scope: leaf roles blocked, managers see only subordina
   assert.ok(!rhEmails.includes('zh@company.com'));
   assert.ok(!rhEmails.includes('bh@company.com'));
 
-  // RH1 can scope My Team to AM1 (downline manager) and get AM1's subordinate TMs
   const am1User = allUsers.find((u) => u.email === 'am1@company.com');
   const rhForAm1 = await api('GET', `/api/team/my-team?managerId=${am1User.id}`, null, rh1.token);
   assert.equal(rhForAm1.status, 200);
@@ -319,7 +317,6 @@ test('6. My Team downline scope: leaf roles blocked, managers see only subordina
   assert.ok(!rhForAm1.data.flatList.some((u) => u.email === 'am1@company.com'));
   assert.ok(rhForAm1.data.counts.byRole.some((r) => r.roleName === 'TM' && r.total >= 2));
 
-  // Lowest-level role (TM) has no team and is blocked from /api/team/my-team
   const tm3Login = await login('tm3@company.com');
   const tm3TeamBlocked = await api('GET', '/api/team/my-team', null, tm3Login.token);
   assert.equal(tm3TeamBlocked.status, 403);
@@ -403,7 +400,6 @@ test('8. Role-based mapping: Sales requires city, Operation requires location (1
   const loc1 = hubs[0];
   const mh = states.find((s) => s.name === 'Maharashtra');
 
-  // Create a Maharashtra Location with multiple cities (Nashik + Aurangabad)
   const mhLocRes = await api(
     'POST',
     '/api/locations/hubs',
@@ -422,7 +418,6 @@ test('8. Role-based mapping: Sales requires city, Operation requires location (1
   const mhHub = hubsAfter.find((h) => h.id === mhLocId);
   assert.equal(mhHub.cities.length, 2);
 
-  // Sales user without cityId must fail
   const salesNoCity = await api(
     'POST',
     '/api/users',
@@ -439,7 +434,6 @@ test('8. Role-based mapping: Sales requires city, Operation requires location (1
   );
   assert.equal(salesNoCity.status, 400);
 
-  // Operation user without locationId must fail
   const opsNoLoc = await api(
     'POST',
     '/api/users',
@@ -470,7 +464,6 @@ test('9. B2B Lead Punch: TM punches Mumbai lead -> AM & RH see it, Location RTO 
   const cities = (await api('GET', '/api/locations/cities', null, admin.token)).data.items;
   const mumbai = cities.find((c) => c.name === 'Mumbai');
 
-  // TM1 punches a lead with Mumbai city
   const punched = await api(
     'POST',
     '/api/leads',
@@ -492,7 +485,6 @@ test('9. B2B Lead Punch: TM punches Mumbai lead -> AM & RH see it, Location RTO 
   assert.equal(punched.data.lead.city_id, mumbai.id);
   assert.equal(punched.data.lead.ops_status, 'Pending RTO');
 
-  // Sales visibility: TM1, reporting AM1, and reporting RH1 see it; non-reporting AM2 does not
   const tmLeads = (await api('GET', '/api/leads', null, tm1.token)).data.leads;
   const am1Leads = (await api('GET', '/api/leads', null, am1.token)).data.leads;
   const rh1Leads = (await api('GET', '/api/leads', null, rh1.token)).data.leads;
@@ -502,13 +494,11 @@ test('9. B2B Lead Punch: TM punches Mumbai lead -> AM & RH see it, Location RTO 
   assert.ok(rh1Leads.some((l) => l.lead_code === leadCode));
   assert.ok(!am2Leads.some((l) => l.lead_code === leadCode));
 
-  // Operations visibility: West RTO (Location 1) sees it, South RTO (Location 2) does not
   const westRtoLeads = (await api('GET', '/api/leads', null, rtoWest.token)).data.leads;
   const southRtoLeads = (await api('GET', '/api/leads', null, rtoSouth.token)).data.leads;
   assert.ok(westRtoLeads.some((l) => l.lead_code === leadCode));
   assert.ok(!southRtoLeads.some((l) => l.lead_code === leadCode));
 
-  // Checker cannot skip RTO verification
   const prematureChecker = await api(
     'PATCH',
     `/api/leads/${leadId}/ops-action`,
@@ -517,7 +507,6 @@ test('9. B2B Lead Punch: TM punches Mumbai lead -> AM & RH see it, Location RTO 
   );
   assert.equal(prematureChecker.status, 400);
 
-  // West RTO verifies and forwards to Checker
   const rtoVerify = await api(
     'PATCH',
     `/api/leads/${leadId}/ops-action`,
@@ -527,7 +516,6 @@ test('9. B2B Lead Punch: TM punches Mumbai lead -> AM & RH see it, Location RTO 
   assert.equal(rtoVerify.status, 200);
   assert.equal(rtoVerify.data.lead.ops_status, 'Pending Checker');
 
-  // Other location cannot act
   const southAction = await api(
     'PATCH',
     `/api/leads/${leadId}/ops-action`,
@@ -536,7 +524,6 @@ test('9. B2B Lead Punch: TM punches Mumbai lead -> AM & RH see it, Location RTO 
   );
   assert.equal(southAction.status, 403);
 
-  // West Checker approves subsequently
   const checkerApprove = await api(
     'PATCH',
     `/api/leads/${leadId}/ops-action`,
@@ -557,7 +544,6 @@ test('10. Role JSON permissions (module -> actions) can be assigned and are enfo
   const tmRole = rolesRes.data.items.find((r) => r.name === 'TM');
   assert.deepEqual(tmRole.permissions.Lead, ['Create', 'View']);
 
-  // Reject invalid module or invalid action
   const badMod = await api(
     'PATCH',
     `/api/roles/${tmRole.id}/permissions`,
@@ -574,7 +560,6 @@ test('10. Role JSON permissions (module -> actions) can be assigned and are enfo
   );
   assert.equal(badAct.status, 400);
 
-  // Create a custom role with explicit JSON permissions
   const customRoleRes = await api(
     'POST',
     '/api/roles',
@@ -591,13 +576,11 @@ test('10. Role JSON permissions (module -> actions) can be assigned and are enfo
     Team: ['View'],
   });
 
-  // Initially TM1 has Lead:[Create,View] -> cannot DELETE lead or GET /api/users
   const tm1Before = await login('tm1@company.com');
   assert.deepEqual(tm1Before.user.permissions.Lead, ['Create', 'View']);
   const deniedUsers = await api('GET', '/api/users', null, tm1Before.token);
   assert.equal(deniedUsers.status, 403);
 
-  // Remove Lead:Create from TM -> POST /api/leads returns 403
   const stripCreate = await api(
     'PATCH',
     `/api/roles/${tmRole.id}/permissions`,
@@ -614,7 +597,6 @@ test('10. Role JSON permissions (module -> actions) can be assigned and are enfo
   );
   assert.equal(blockedCreate.status, 403);
 
-  // Grant TM full Lead CRUD + Users:View
   const grantFull = await api(
     'PATCH',
     `/api/roles/${tmRole.id}/permissions`,
@@ -653,7 +635,6 @@ test('10. Role JSON permissions (module -> actions) can be assigned and are enfo
   const deletedLead = await api('DELETE', `/api/leads/${createdLead.data.leadId}`, null, tm1Before.token);
   assert.equal(deletedLead.status, 200);
 
-  // Restore original TM permissions
   const restored = await api(
     'PATCH',
     `/api/roles/${tmRole.id}/permissions`,
@@ -672,7 +653,6 @@ test('11. Reporting strictly follows hierarchy table, single BH enforced, duplic
   const financeRole = roles.find((r) => r.name === 'Finance');
   const hrRole = roles.find((r) => r.name === 'HR');
 
-  // Cannot create a duplicate BH user
   assert.equal(bhRole.isSingleUser, true);
   const dupBh = await api(
     'POST',
@@ -689,7 +669,6 @@ test('11. Reporting strictly follows hierarchy table, single BH enforced, duplic
   );
   assert.equal(dupBh.status, 409);
 
-  // Reporting candidates for Finance must strictly be BH users (parent role per hierarchy table)
   const candidates = await api('GET', `/api/users/reporting-candidates/${financeRole.id}`, null, admin.token);
   assert.equal(candidates.status, 200);
   const bhMgr = candidates.data.items.find((u) => u.email === 'bh@company.com');
@@ -699,12 +678,10 @@ test('11. Reporting strictly follows hierarchy table, single BH enforced, duplic
     'Same-role Finance user should not appear as reporting manager for Finance'
   );
 
-  // Reporting candidates for BH (top-level) must be empty
   const bhCandidates = await api('GET', `/api/users/reporting-candidates/${bhRole.id}`, null, admin.token);
   assert.equal(bhCandidates.status, 200);
   assert.equal(bhCandidates.data.items.length, 0);
 
-  // Create another Finance user reporting to BH
   const createdFin = await api(
     'POST',
     '/api/users',
@@ -721,7 +698,6 @@ test('11. Reporting strictly follows hierarchy table, single BH enforced, duplic
   );
   assert.equal(createdFin.status, 201);
 
-  // Letters/characters in mobile number must be rejected with 400
   const alphaMobile = await api(
     'POST',
     '/api/users',
@@ -755,7 +731,6 @@ test('11. Reporting strictly follows hierarchy table, single BH enforced, duplic
   );
   assert.equal(dupMobile.status, 409);
 
-  // Updating HR role without isAdmin/isHr toggles must preserve is_hr = true
   const hrEdit = await api(
     'PUT',
     `/api/roles/${hrRole.id}`,
@@ -780,7 +755,6 @@ test('12. Role parent change blocks when no parent-role users exist, prevents cy
   const bh = roles.find((r) => r.name === 'BH');
   const rto = roles.find((r) => r.name === 'RTO');
 
-  // Cannot create a role reporting to PDD while reparenting BH (PDD's ancestor) -> cycle 400
   const cycleAttempt = await api(
     'POST',
     '/api/roles',
@@ -789,7 +763,6 @@ test('12. Role parent change blocks when no parent-role users exist, prevents cy
   );
   assert.equal(cycleAttempt.status, 400);
 
-  // Create an empty intermediate role under BH with 0 users
   const emptyRoleRes = await api(
     'POST',
     '/api/roles',
@@ -799,7 +772,6 @@ test('12. Role parent change blocks when no parent-role users exist, prevents cy
   assert.equal(emptyRoleRes.status, 201);
   const opsLead = emptyRoleRes.data.role;
 
-  // Trying to move PDD (which has users) under Ops Lead (0 users) is blocked with NO_PARENT_MANAGERS
   const blockedMove = await api(
     'PUT',
     `/api/roles/${pdd.id}`,
@@ -809,7 +781,6 @@ test('12. Role parent change blocks when no parent-role users exist, prevents cy
   assert.equal(blockedMove.status, 409);
   assert.equal(blockedMove.data.code, 'NO_PARENT_MANAGERS');
 
-  // Trying to reparent RTO under Ops Lead via PUT /api/roles/:id (0 users) is also blocked with NO_PARENT_MANAGERS
   const blockedReparent = await api(
     'PUT',
     `/api/roles/${opsLead.id}`,
@@ -823,7 +794,6 @@ test('12. Role parent change blocks when no parent-role users exist, prevents cy
 test('13. Lead mobile number rejects characters and vehicle number must be unique', async () => {
   const tm1 = await login('tm1@company.com');
 
-  // Non-digit characters in lead mobile number must fail with 400
   const badLeadPhone = await api(
     'POST',
     '/api/leads',
@@ -839,7 +809,6 @@ test('13. Lead mobile number rejects characters and vehicle number must be uniqu
   );
   assert.equal(badLeadPhone.status, 400);
 
-  // Create lead with unique vehicle number
   const created = await api(
     'POST',
     '/api/leads',
@@ -856,7 +825,6 @@ test('13. Lead mobile number rejects characters and vehicle number must be uniqu
   assert.equal(created.status, 201);
   assert.equal(created.data.lead.vehicle_number, 'MH01UN9001');
 
-  // Duplicate vehicle number (different casing/hyphens) must be rejected with 409
   const dupVehicle = await api(
     'POST',
     '/api/leads',
@@ -903,7 +871,6 @@ test('14. Switch Persona scoping & Lead Visibility Operation role ordering', asy
   assert.ok(!rhEmails.includes('bh@company.com'));
   assert.ok(!rhEmails.includes('zh@company.com'));
 
-  // TM and Operational roles (e.g. PDD, RTO) are blocked from Switch Persona
   const tm1Login = await login('tm1@company.com');
   const pddWest = await login('pdd.west@company.com');
   const rtoWest = await login('rto.west@company.com');
@@ -911,7 +878,6 @@ test('14. Switch Persona scoping & Lead Visibility Operation role ordering', asy
   assert.equal((await api('GET', '/api/auth/demo-accounts', null, pddWest.token)).status, 403);
   assert.equal((await api('GET', '/api/auth/demo-accounts', null, rtoWest.token)).status, 403);
 
-  // Verify Lead Visibility operation list order: RTO -> PDD -> Deputy Checker -> Checker -> Finance
   const tm1 = adminPersonas.data.accounts.find((a) => a.email === 'tm1@company.com');
   const lookup = await api('GET', `/api/leads/visibility-lookup/${tm1.id}`, null, admin.token);
   assert.equal(lookup.status, 200);
@@ -936,13 +902,11 @@ test('15. Dashboard summary is scoped: TM sees only own leads, RH sees downline 
   assert.equal(rhDash.status, 200);
   assert.equal(tmDash.status, 200);
 
-  // TM1 has no downline users and only sees their own visible leads
   assert.equal(tmDash.data.stats.totalUsers, 0);
   assert.equal(tmDash.data.stats.totalCities, 0);
   assert.ok(tmDash.data.stats.totalLeads > 0);
   assert.ok(tmDash.data.stats.totalLeads < adminDash.data.stats.totalLeads);
 
-  // RH1 sees downline users and covered cities, strictly fewer than org-wide Admin
   assert.ok(rhDash.data.stats.totalUsers > 0);
   assert.ok(rhDash.data.stats.totalUsers < adminDash.data.stats.totalUsers);
   assert.ok(rhDash.data.stats.totalCities > 0);
@@ -950,7 +914,6 @@ test('15. Dashboard summary is scoped: TM sees only own leads, RH sees downline 
 });
 
 test('16. Auth uses HttpOnly SameSite=Strict cookies with refresh rotation and server-side logout revocation', async () => {
-  // Unauthenticated /api/auth/session returns 200 without 401 console noise
   const anonSession = await api('GET', '/api/auth/session');
   assert.equal(anonSession.status, 200);
   assert.equal(anonSession.data.authenticated, false);
@@ -972,29 +935,24 @@ test('16. Auth uses HttpOnly SameSite=Strict cookies with refresh rotation and s
   assert.match(refreshCookie, /HttpOnly/i);
   assert.match(refreshCookie, /SameSite=Strict/i);
 
-  // Authenticated request works with HttpOnly access cookie
   const meRes = await api('GET', '/api/auth/me', null, loginRes.cookieHeader);
   assert.equal(meRes.status, 200);
   assert.equal(meRes.data.user.email, 'admin@company.com');
 
-  // Refresh rotates the refresh token and issues new cookies
   const refreshRes = await api('POST', '/api/auth/refresh', {}, loginRes.cookieHeader);
   assert.equal(refreshRes.status, 200);
   assert.ok(refreshRes.cookieHeader.includes('nexus_access_token='));
   assert.ok(refreshRes.cookieHeader.includes('nexus_refresh_token='));
   assert.notEqual(refreshRes.cookieHeader, loginRes.cookieHeader, 'Refresh token must rotate');
 
-  // Replaying the old (rotated) refresh token is rejected
   const replayRes = await api('POST', '/api/auth/refresh', {}, loginRes.cookieHeader);
   assert.equal(replayRes.status, 401);
 
-  // Logout revokes the active refresh token server-side and clears cookies
   const logoutRes = await api('POST', '/api/auth/logout', {}, refreshRes.cookieHeader);
   assert.equal(logoutRes.status, 200);
   assert.ok(logoutRes.setCookies.some((c) => c.startsWith('nexus_access_token=;')));
   assert.ok(logoutRes.setCookies.some((c) => c.startsWith('nexus_refresh_token=;')));
 
-  // Revoked refresh token can no longer mint new access tokens
   const postLogoutRefresh = await api('POST', '/api/auth/refresh', {}, refreshRes.cookieHeader);
   assert.equal(postLogoutRefresh.status, 401);
 });
@@ -1008,11 +966,9 @@ test('17. Swap role with parent moves TM above AM in one atomic step with groupe
   const bh = rolesRes.data.items.find((r) => r.name === 'BH');
   assert.ok(rh && am && tm && bh);
 
-  // Top-level role cannot move above parent
   const topErr = await api('POST', `/api/roles/${bh.id}/swap-with-parent`, {}, admin.token);
   assert.equal(topErr.status, 400);
 
-  // Calling swap without reassignments returns 409 REASSIGNMENT_REQUIRED with 2 groups (TM -> RH, AM -> TM)
   const conflict = await api('POST', `/api/roles/${tm.id}/swap-with-parent`, {}, admin.token);
   assert.equal(conflict.status, 409);
   assert.equal(conflict.data.code, 'REASSIGNMENT_REQUIRED');
@@ -1032,7 +988,6 @@ test('17. Swap role with parent moves TM above AM in one atomic step with groupe
     reassignments[u.id] = amGroup.candidateManagers[0].id;
   }
 
-  // Apply swap atomically
   const swapped = await api('POST', `/api/roles/${tm.id}/swap-with-parent`, { reassignments }, admin.token);
   assert.equal(swapped.status, 200, JSON.stringify(swapped.data));
 
@@ -1047,7 +1002,6 @@ test('18. Change Password and Forgot/Reset Password enforce password strength an
   const sessionA = await login('tm1@company.com', 'Password@123');
   const sessionB = await login('tm1@company.com', 'Password@123');
 
-  // Wrong current password rejected
   const wrongCur = await api(
     'POST',
     '/api/auth/change-password',
@@ -1056,7 +1010,6 @@ test('18. Change Password and Forgot/Reset Password enforce password strength an
   );
   assert.equal(wrongCur.status, 400);
 
-  // Weak new password rejected
   const weakPwd = await api(
     'POST',
     '/api/auth/change-password',
@@ -1065,7 +1018,6 @@ test('18. Change Password and Forgot/Reset Password enforce password strength an
   );
   assert.equal(weakPwd.status, 400);
 
-  // Valid change-password succeeds and revokes sessionB refresh token
   const changed = await api(
     'POST',
     '/api/auth/change-password',
@@ -1077,23 +1029,19 @@ test('18. Change Password and Forgot/Reset Password enforce password strength an
   const sessionBRefresh = await api('POST', '/api/auth/refresh', {}, sessionB.token);
   assert.equal(sessionBRefresh.status, 401, 'Other sessions must be revoked after password change');
 
-  // Old password no longer works, new password works
   const oldLogin = await api('POST', '/api/auth/login', { email: 'tm1@company.com', password: 'Password@123' });
   assert.equal(oldLogin.status, 401);
   const newLogin = await login('tm1@company.com', 'StrongNew@123');
   assert.equal(newLogin.user.email, 'tm1@company.com');
 
-  // Forgot password anti-enumeration for unknown email
   const unknownForgot = await api('POST', '/api/auth/forgot-password', { email: 'nobody@company.com' });
   assert.equal(unknownForgot.status, 200);
   assert.equal(unknownForgot.data.devResetToken, undefined);
 
-  // Forgot password generates reset token for active user
   const forgotRes = await api('POST', '/api/auth/forgot-password', { email: 'tm1@company.com' });
   assert.equal(forgotRes.status, 200);
   assert.ok(forgotRes.data.devResetToken, 'Dev reset token should be returned in non-production');
 
-  // Weak password rejected on reset
   const weakReset = await api('POST', '/api/auth/reset-password', {
     email: 'tm1@company.com',
     token: forgotRes.data.devResetToken,
@@ -1101,7 +1049,6 @@ test('18. Change Password and Forgot/Reset Password enforce password strength an
   });
   assert.equal(weakReset.status, 400);
 
-  // Valid reset succeeds and restores Password@123
   const resetOk = await api('POST', '/api/auth/reset-password', {
     email: 'tm1@company.com',
     token: forgotRes.data.devResetToken,
@@ -1109,7 +1056,6 @@ test('18. Change Password and Forgot/Reset Password enforce password strength an
   });
   assert.equal(resetOk.status, 200);
 
-  // Reset token cannot be replayed
   const replayReset = await api('POST', '/api/auth/reset-password', {
     email: 'tm1@company.com',
     token: forgotRes.data.devResetToken,
@@ -1117,14 +1063,11 @@ test('18. Change Password and Forgot/Reset Password enforce password strength an
   });
   assert.equal(replayReset.status, 400);
 
-  // Restored password works
   const restored = await login('tm1@company.com', 'Password@123');
   assert.equal(restored.user.email, 'tm1@company.com');
 });
 
 test('19. Login rate limiter blocks brute-force password attempts with 429 after 10 failures', async () => {
-  // Note: Test 18 already made 1 failed login attempt from 127.0.0.1, so send up to 11 failed attempts
-  // and verify we hit 429 once the 10-attempt budget is exhausted.
   let got429 = null;
   let failed401Count = 0;
 
