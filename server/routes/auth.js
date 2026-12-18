@@ -1,5 +1,6 @@
 const crypto = require('node:crypto');
 const express = require('express');
+const rateLimit = require('express-rate-limit');
 const { query, queryOne, execute, withTransaction } = require('../db');
 const {
   ACCESS_COOKIE_NAME,
@@ -25,8 +26,37 @@ const { getDownlineUserIds } = require('../services/hierarchy');
 
 const router = express.Router();
 
+const LOGIN_RATE_LIMIT_WINDOW_MS = Math.max(
+  1000,
+  Number(process.env.LOGIN_RATE_LIMIT_WINDOW_MS || 15 * 60 * 1000)
+);
+const LOGIN_RATE_LIMIT_MAX = Math.max(1, Number(process.env.LOGIN_RATE_LIMIT_MAX || 10));
+const RESET_RATE_LIMIT_MAX = Math.max(1, Number(process.env.RESET_RATE_LIMIT_MAX || 10));
+
+const loginRateLimiter = rateLimit({
+  windowMs: LOGIN_RATE_LIMIT_WINDOW_MS,
+  limit: LOGIN_RATE_LIMIT_MAX,
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: 'Too many failed login attempts from this IP. Please try again after 15 minutes.',
+  },
+});
+
+const passwordResetRateLimiter = rateLimit({
+  windowMs: LOGIN_RATE_LIMIT_WINDOW_MS,
+  limit: RESET_RATE_LIMIT_MAX,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: 'Too many password reset requests from this IP. Please try again after 15 minutes.',
+  },
+});
+
 router.post(
   '/login',
+  loginRateLimiter,
   asyncHandler(async (req, res) => {
     const { email, password } = req.body || {};
     if (!email || !password) {
@@ -154,6 +184,7 @@ router.post(
 
 router.post(
   '/forgot-password',
+  passwordResetRateLimiter,
   asyncHandler(async (req, res) => {
     const email = String(req.body?.email || '').trim();
     if (!email) {
@@ -199,6 +230,7 @@ router.post(
 
 router.post(
   '/reset-password',
+  passwordResetRateLimiter,
   asyncHandler(async (req, res) => {
     const email = String(req.body?.email || '').trim();
     const token = String(req.body?.token || '').trim();

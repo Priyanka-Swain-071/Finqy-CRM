@@ -1121,3 +1121,27 @@ test('18. Change Password and Forgot/Reset Password enforce password strength an
   const restored = await login('tm1@company.com', 'Password@123');
   assert.equal(restored.user.email, 'tm1@company.com');
 });
+
+test('19. Login rate limiter blocks brute-force password attempts with 429 after 10 failures', async () => {
+  // Note: Test 18 already made 1 failed login attempt from 127.0.0.1, so send up to 11 failed attempts
+  // and verify we hit 429 once the 10-attempt budget is exhausted.
+  let got429 = null;
+  let failed401Count = 0;
+
+  for (let i = 0; i < 12; i++) {
+    const res = await api('POST', '/api/auth/login', {
+      email: 'admin@company.com',
+      password: `WrongPass@${i}`,
+    });
+    if (res.status === 401) {
+      failed401Count++;
+    } else if (res.status === 429) {
+      got429 = res;
+      break;
+    }
+  }
+
+  assert.ok(failed401Count > 0, 'Initial wrong passwords should return 401 before limit');
+  assert.ok(got429, 'Expected 429 Too Many Requests after exceeding 10 failed login attempts');
+  assert.match(got429.data.error, /Too many failed login attempts/i);
+});

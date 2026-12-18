@@ -24,6 +24,9 @@ async function createApp() {
   await seedDatabase();
 
   const app = express();
+  if (process.env.TRUST_PROXY === 'true') {
+    app.set('trust proxy', 1);
+  }
   const allowedOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:4200')
     .split(',')
     .map((s) => s.trim())
