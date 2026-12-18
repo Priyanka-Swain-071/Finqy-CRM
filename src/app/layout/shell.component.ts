@@ -1,5 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { AsyncPipe } from '@angular/common';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { BehaviorSubject, of } from 'rxjs';
 import { catchError, map, shareReplay, switchMap, tap } from 'rxjs/operators';
@@ -9,9 +10,11 @@ import { ModalService } from '../core/services/modal.service';
 import { ThemeService } from '../core/services/theme.service';
 import { ToastService } from '../core/services/toast.service';
 import { environment } from '../../environments/environment';
+import { evaluatePasswordStrength, strongPasswordValidator } from '../core/utils/password.utils';
 import { debouncedSignal } from '../core/utils/reactive.utils';
 import { DemoAccount, NotificationItem } from '../core/models/types';
 import { IconComponent, IconName } from '../shared/components/icon/icon.component';
+import { ModalComponent } from '../shared/components/modal/modal.component';
 import { StatusBadgeComponent } from '../shared/components/status-badge/status-badge.component';
 
 interface NavItem {
@@ -25,11 +28,21 @@ interface NavItem {
 @Component({
   selector: 'app-shell',
   standalone: true,
-  imports: [AsyncPipe, RouterOutlet, RouterLink, RouterLinkActive, IconComponent, StatusBadgeComponent],
+  imports: [
+    AsyncPipe,
+    ReactiveFormsModule,
+    RouterOutlet,
+    RouterLink,
+    RouterLinkActive,
+    IconComponent,
+    ModalComponent,
+    StatusBadgeComponent,
+  ],
   templateUrl: './shell.component.html',
   styleUrl: './shell.component.scss',
 })
 export class ShellComponent implements OnInit {
+  private readonly fb = inject(FormBuilder);
   readonly auth = inject(AuthService);
   readonly theme = inject(ThemeService);
   private readonly api = inject(ApiService);
@@ -43,6 +56,19 @@ export class ShellComponent implements OnInit {
   readonly debouncedPersonaSearch = debouncedSignal(this.personaSearch, 180);
   readonly notifOpen = signal(false);
   readonly demoAccounts = signal<DemoAccount[]>([]);
+
+  readonly changePwdOpen = signal(false);
+  readonly changePwdSaving = signal(false);
+  readonly showChangePwd = signal(false);
+  readonly changePwdDraft = signal('');
+
+  readonly changePwdForm = this.fb.nonNullable.group({
+    currentPassword: ['', [Validators.required]],
+    newPassword: ['', [Validators.required, strongPasswordValidator]],
+    confirmPassword: ['', [Validators.required]],
+  });
+
+  readonly changePwdStrength = computed(() => evaluatePasswordStrength(this.changePwdDraft()));
 
   private readonly notificationsRefresh$ = new BehaviorSubject<void>(undefined);
   readonly notifications$ = this.notificationsRefresh$.pipe(
@@ -222,5 +248,48 @@ export class ShellComponent implements OnInit {
 
     await this.auth.logout(true);
     this.toast.info('Signed Out', 'You have been logged out securely.');
+  }
+
+  openChangePassword(): void {
+    this.closeDropdowns();
+    this.changePwdForm.reset({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    this.changePwdDraft.set('');
+    this.showChangePwd.set(false);
+    this.changePwdOpen.set(true);
+  }
+
+  onChangePwdInput(value: string): void {
+    this.changePwdDraft.set(value);
+  }
+
+  changePwdMismatch(): boolean {
+    const { newPassword, confirmPassword } = this.changePwdForm.getRawValue();
+    return Boolean(confirmPassword && newPassword !== confirmPassword);
+  }
+
+  async submitChangePassword(): Promise<void> {
+    if (this.changePwdForm.invalid || this.changePwdMismatch()) {
+      this.changePwdForm.markAllAsTouched();
+      const msg = this.changePwdMismatch()
+        ? 'New password and confirmation do not match.'
+        : !this.changePwdStrength().isValid
+          ? 'Please choose a strong password that satisfies all 5 rules.'
+          : 'Please enter your current and new password.';
+      this.toast.error('Validation Error', msg);
+      return;
+    }
+
+    this.changePwdSaving.set(true);
+    try {
+      const { currentPassword, newPassword } = this.changePwdForm.getRawValue();
+      const res = await this.auth.changePassword(currentPassword, newPassword);
+      this.toast.success('Password Updated', res.message);
+      this.changePwdOpen.set(false);
+    } catch (err: unknown) {
+      const msg = (err as { error?: { error?: string } })?.error?.error || 'Could not change password.';
+      this.toast.error('Password Update Failed', msg);
+    } finally {
+      this.changePwdSaving.set(false);
+    }
   }
 }

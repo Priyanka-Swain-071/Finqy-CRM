@@ -65,9 +65,15 @@
             <div class="user-role">{{ user.roleName }} · {{ user.team }}</div>
           </div>
         </div>
-        <button type="button" class="logout-btn" (click)="logout()" title="Sign out">
-          <app-icon name="log-out" [size]="17" />
-        </button>
+        <div class="sidebar-footer-actions">
+          <button type="button" class="logout-btn" (click)="openChangePassword()" title="Change password"
+            aria-label="Change password">
+            <app-icon name="lock" [size]="16" />
+          </button>
+          <button type="button" class="logout-btn" (click)="logout()" title="Sign out" aria-label="Sign out">
+            <app-icon name="log-out" [size]="17" />
+          </button>
+        </div>
       </div>
     }
   </aside>
@@ -238,3 +244,67 @@
     </main>
   </div>
 </div>
+
+<!-- Change Password Modal -->
+<app-modal [open]="changePwdOpen()" title="Change Password"
+  subtitle="Use a strong password with at least 8 characters, uppercase, lowercase, number, and symbol."
+  size="sm" (closed)="changePwdOpen.set(false)">
+  <form [formGroup]="changePwdForm" (ngSubmit)="submitChangePassword()" class="pwd-modal-form" novalidate>
+    <div class="pwd-field">
+      <label for="cp-current">Current Password</label>
+      <div class="pwd-input-wrap">
+        <input id="cp-current" [type]="showChangePwd() ? 'text' : 'password'" formControlName="currentPassword"
+          placeholder="Enter current password" />
+        <button type="button" class="pwd-eye-btn" (click)="showChangePwd.set(!showChangePwd())">
+          <app-icon [name]="showChangePwd() ? 'eye-off' : 'eye'" [size]="15" />
+        </button>
+      </div>
+    </div>
+
+    <div class="pwd-field">
+      <label for="cp-new">New Password</label>
+      <div class="pwd-input-wrap">
+        <input id="cp-new" [type]="showChangePwd() ? 'text' : 'password'" formControlName="newPassword"
+          (input)="onChangePwdInput($any($event.target).value)" placeholder="Create strong new password" />
+        <button type="button" class="pwd-eye-btn" (click)="showChangePwd.set(!showChangePwd())">
+          <app-icon [name]="showChangePwd() ? 'eye-off' : 'eye'" [size]="15" />
+        </button>
+      </div>
+
+      <div class="pwd-strength-box">
+        <div class="pwd-strength-bar-row">
+          <div class="pwd-strength-track">
+            <div class="pwd-strength-fill" [class]="'tone-' + changePwdStrength().tone"
+              [style.width.%]="changePwdStrength().percent"></div>
+          </div>
+          <span class="pwd-strength-label" [class]="'tone-' + changePwdStrength().tone">
+            {{ changePwdStrength().label }}
+          </span>
+        </div>
+        <ul class="pwd-strength-rules">
+          <li [class.met]="changePwdStrength().checks.minLength">8+ chars</li>
+          <li [class.met]="changePwdStrength().checks.upper">Uppercase</li>
+          <li [class.met]="changePwdStrength().checks.lower">Lowercase</li>
+          <li [class.met]="changePwdStrength().checks.number">Number</li>
+          <li [class.met]="changePwdStrength().checks.special">Special char</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="pwd-field" [class.has-error]="changePwdMismatch()">
+      <label for="cp-confirm">Confirm New Password</label>
+      <input id="cp-confirm" [type]="showChangePwd() ? 'text' : 'password'" formControlName="confirmPassword"
+        placeholder="Re-enter new password" />
+      @if (changePwdMismatch()) {
+      <div class="pwd-field-error">Passwords do not match.</div>
+      }
+    </div>
+
+    <div class="pwd-modal-footer">
+      <button type="button" class="btn btn-secondary" (click)="changePwdOpen.set(false)">Cancel</button>
+      <button type="submit" class="btn btn-primary" [disabled]="changePwdSaving()">
+        {{ changePwdSaving() ? 'Updating...' : 'Update Password' }}
+      </button>
+    </div>
+  </form>
+</app-modal>

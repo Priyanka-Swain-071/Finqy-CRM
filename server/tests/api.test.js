@@ -1042,3 +1042,82 @@ test('17. Swap role with parent moves TM above AM in one atomic step with groupe
   assert.equal(amAfter.reportsToRoleId, tm.id);
   assert.ok(tmAfter.level > amAfter.level, 'TM level should now be higher than AM level');
 });
+
+test('18. Change Password and Forgot/Reset Password enforce password strength and revoke prior sessions', async () => {
+  const sessionA = await login('tm1@company.com', 'Password@123');
+  const sessionB = await login('tm1@company.com', 'Password@123');
+
+  // Wrong current password rejected
+  const wrongCur = await api(
+    'POST',
+    '/api/auth/change-password',
+    { currentPassword: 'Wrong@123', newPassword: 'StrongNew@123' },
+    sessionA.token
+  );
+  assert.equal(wrongCur.status, 400);
+
+  // Weak new password rejected
+  const weakPwd = await api(
+    'POST',
+    '/api/auth/change-password',
+    { currentPassword: 'Password@123', newPassword: 'weak' },
+    sessionA.token
+  );
+  assert.equal(weakPwd.status, 400);
+
+  // Valid change-password succeeds and revokes sessionB refresh token
+  const changed = await api(
+    'POST',
+    '/api/auth/change-password',
+    { currentPassword: 'Password@123', newPassword: 'StrongNew@123' },
+    sessionA.token
+  );
+  assert.equal(changed.status, 200);
+
+  const sessionBRefresh = await api('POST', '/api/auth/refresh', {}, sessionB.token);
+  assert.equal(sessionBRefresh.status, 401, 'Other sessions must be revoked after password change');
+
+  // Old password no longer works, new password works
+  const oldLogin = await api('POST', '/api/auth/login', { email: 'tm1@company.com', password: 'Password@123' });
+  assert.equal(oldLogin.status, 401);
+  const newLogin = await login('tm1@company.com', 'StrongNew@123');
+  assert.equal(newLogin.user.email, 'tm1@company.com');
+
+  // Forgot password anti-enumeration for unknown email
+  const unknownForgot = await api('POST', '/api/auth/forgot-password', { email: 'nobody@company.com' });
+  assert.equal(unknownForgot.status, 200);
+  assert.equal(unknownForgot.data.devResetToken, undefined);
+
+  // Forgot password generates reset token for active user
+  const forgotRes = await api('POST', '/api/auth/forgot-password', { email: 'tm1@company.com' });
+  assert.equal(forgotRes.status, 200);
+  assert.ok(forgotRes.data.devResetToken, 'Dev reset token should be returned in non-production');
+
+  // Weak password rejected on reset
+  const weakReset = await api('POST', '/api/auth/reset-password', {
+    email: 'tm1@company.com',
+    token: forgotRes.data.devResetToken,
+    newPassword: 'password123',
+  });
+  assert.equal(weakReset.status, 400);
+
+  // Valid reset succeeds and restores Password@123
+  const resetOk = await api('POST', '/api/auth/reset-password', {
+    email: 'tm1@company.com',
+    token: forgotRes.data.devResetToken,
+    newPassword: 'Password@123',
+  });
+  assert.equal(resetOk.status, 200);
+
+  // Reset token cannot be replayed
+  const replayReset = await api('POST', '/api/auth/reset-password', {
+    email: 'tm1@company.com',
+    token: forgotRes.data.devResetToken,
+    newPassword: 'AnotherStrong@123',
+  });
+  assert.equal(replayReset.status, 400);
+
+  // Restored password works
+  const restored = await login('tm1@company.com', 'Password@123');
+  assert.equal(restored.user.email, 'tm1@company.com');
+});

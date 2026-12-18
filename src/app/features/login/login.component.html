@@ -59,6 +59,7 @@
       <span>{{ theme.isDark() ? 'Light' : 'Dark' }}</span>
     </button>
     <div class="auth-card animate-in">
+      @if (mode() === 'login') {
       <div class="auth-head">
         <h2>Sign in to NexusAdmin</h2>
         <p>Enter your credentials to access your workspace.</p>
@@ -74,7 +75,10 @@
         </div>
 
         <div class="field" [class.has-error]="hasFieldError('password')">
-          <label for="login-pwd">Password</label>
+          <div class="label-row">
+            <label for="login-pwd">Password</label>
+            <button type="button" class="text-link-btn" (click)="switchMode('forgot')">Forgot password?</button>
+          </div>
           <div class="pwd-wrap">
             <input id="login-pwd" [type]="showPwd() ? 'text' : 'password'" formControlName="password"
               placeholder="Enter password" />
@@ -96,6 +100,104 @@
           }
         </button>
       </form>
+      } @else if (mode() === 'forgot') {
+      <div class="auth-head">
+        <h2>Forgot Password</h2>
+        <p>Enter your account email to generate a 15-minute reset token.</p>
+      </div>
+
+      <form [formGroup]="forgotForm" (ngSubmit)="onForgotSubmit()" class="login-form" novalidate>
+        <div class="field" [class.has-error]="forgotForm.controls.email.invalid && forgotForm.controls.email.touched">
+          <label for="forgot-email">Email Address</label>
+          <input id="forgot-email" type="email" formControlName="email" placeholder="you@company.com" />
+          @if (forgotForm.controls.email.invalid && forgotForm.controls.email.touched) {
+          <div class="field-error">Please enter a valid email address.</div>
+          }
+        </div>
+
+        <button type="submit" class="btn btn-primary login-btn" [disabled]="loading()">
+          {{ loading() ? 'Generating Token...' : 'Send Reset Token' }}
+        </button>
+
+        <div class="auth-footer-links">
+          <button type="button" class="text-link-btn" (click)="switchMode('reset')">Already have a token?</button>
+          <button type="button" class="text-link-btn" (click)="switchMode('login')">Back to Sign In</button>
+        </div>
+      </form>
+      } @else {
+      <div class="auth-head">
+        <h2>Reset Password</h2>
+        <p>Enter your reset token and choose a strong new password.</p>
+      </div>
+
+      @if (devResetToken(); as tok) {
+      <div class="dev-token-banner">
+        <div>
+          <strong>Dev Reset Token:</strong>
+          <code>{{ tok }}</code>
+        </div>
+        <button type="button" class="btn btn-secondary btn-xs" (click)="applyDevToken()">Use Token</button>
+      </div>
+      }
+
+      <form [formGroup]="resetForm" (ngSubmit)="onResetSubmit()" class="login-form" novalidate>
+        <div class="field">
+          <label for="reset-email">Email Address</label>
+          <input id="reset-email" type="email" formControlName="email" placeholder="you@company.com" />
+        </div>
+
+        <div class="field">
+          <label for="reset-token">Reset Token</label>
+          <input id="reset-token" type="text" formControlName="token" placeholder="Paste your reset token" />
+        </div>
+
+        <div class="field">
+          <label for="reset-new-pwd">New Password</label>
+          <div class="pwd-wrap">
+            <input id="reset-new-pwd" [type]="showResetPwd() ? 'text' : 'password'" formControlName="newPassword"
+              (input)="onResetPasswordInput($any($event.target).value)" placeholder="Create a strong password" />
+            <button type="button" class="eye-btn" (click)="showResetPwd.set(!showResetPwd())">
+              <app-icon [name]="showResetPwd() ? 'eye-off' : 'eye'" [size]="16" />
+            </button>
+          </div>
+
+          <div class="strength-box">
+            <div class="strength-bar-row">
+              <div class="strength-track">
+                <div class="strength-fill" [class]="'tone-' + resetStrength().tone"
+                  [style.width.%]="resetStrength().percent"></div>
+              </div>
+              <span class="strength-label" [class]="'tone-' + resetStrength().tone">{{ resetStrength().label }}</span>
+            </div>
+            <ul class="strength-rules">
+              <li [class.met]="resetStrength().checks.minLength">8+ characters</li>
+              <li [class.met]="resetStrength().checks.upper">Uppercase (A–Z)</li>
+              <li [class.met]="resetStrength().checks.lower">Lowercase (a–z)</li>
+              <li [class.met]="resetStrength().checks.number">Number (0–9)</li>
+              <li [class.met]="resetStrength().checks.special">Special char (!&#64;#$)</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="field" [class.has-error]="resetPasswordsMismatch()">
+          <label for="reset-confirm-pwd">Confirm New Password</label>
+          <input id="reset-confirm-pwd" [type]="showResetPwd() ? 'text' : 'password'" formControlName="confirmPassword"
+            placeholder="Re-enter new password" />
+          @if (resetPasswordsMismatch()) {
+          <div class="field-error">Passwords do not match.</div>
+          }
+        </div>
+
+        <button type="submit" class="btn btn-primary login-btn" [disabled]="loading()">
+          {{ loading() ? 'Resetting...' : 'Reset Password' }}
+        </button>
+
+        <div class="auth-footer-links">
+          <button type="button" class="text-link-btn" (click)="switchMode('forgot')">Request New Token</button>
+          <button type="button" class="text-link-btn" (click)="switchMode('login')">Back to Sign In</button>
+        </div>
+      </form>
+      }
     </div>
   </div>
 </div>

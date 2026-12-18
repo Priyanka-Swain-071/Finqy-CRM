@@ -126,6 +126,29 @@ async function revokeAllUserRefreshTokens(userId) {
   await execute('UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = ? AND revoked_at IS NULL', [userId]);
 }
 
+function validatePasswordStrength(password) {
+  const pwd = String(password || '');
+  if (pwd.length < 8) {
+    return { valid: false, error: 'Password must be at least 8 characters long.' };
+  }
+  if (/\s/.test(pwd)) {
+    return { valid: false, error: 'Password must not contain spaces.' };
+  }
+  if (!/[A-Z]/.test(pwd)) {
+    return { valid: false, error: 'Password must include at least one uppercase letter.' };
+  }
+  if (!/[a-z]/.test(pwd)) {
+    return { valid: false, error: 'Password must include at least one lowercase letter.' };
+  }
+  if (!/[0-9]/.test(pwd)) {
+    return { valid: false, error: 'Password must include at least one number.' };
+  }
+  if (!/[^A-Za-z0-9]/.test(pwd)) {
+    return { valid: false, error: 'Password must include at least one special character.' };
+  }
+  return { valid: true };
+}
+
 function hashPassword(plainPassword) {
   return bcrypt.hashSync(plainPassword, 10);
 }
@@ -257,6 +280,8 @@ module.exports = {
   rotateRefreshToken,
   revokeRefreshToken,
   revokeAllUserRefreshTokens,
+  hashToken,
+  validatePasswordStrength,
   hashPassword,
   verifyPassword,
   signToken,

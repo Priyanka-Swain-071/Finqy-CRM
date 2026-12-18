@@ -1,9 +1,13 @@
+const crypto = require('node:crypto');
 const express = require('express');
-const { query, queryOne } = require('../db');
+const { query, queryOne, execute, withTransaction } = require('../db');
 const {
   ACCESS_COOKIE_NAME,
   REFRESH_COOKIE_NAME,
   parseCookies,
+  hashToken,
+  validatePasswordStrength,
+  hashPassword,
   verifyPassword,
   signToken,
   verifyAccessToken,
@@ -106,6 +110,138 @@ router.post(
     await revokeAllUserRefreshTokens(req.user.id);
     clearAuthCookies(req, res);
     return res.json({ message: 'All sessions have been revoked.' });
+  })
+);
+
+router.post(
+  '/change-password',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const { currentPassword, newPassword } = req.body || {};
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ error: 'Current password and new password are required.' });
+    }
+
+    const userRow = await queryOne('SELECT id, password_hash FROM users WHERE id = ?', [req.user.id]);
+    if (!userRow || !verifyPassword(String(currentPassword), userRow.password_hash)) {
+      return res.status(400).json({ error: 'Current password is incorrect.' });
+    }
+
+    if (String(currentPassword) === String(newPassword)) {
+      return res.status(400).json({ error: 'New password must be different from your current password.' });
+    }
+
+    const strength = validatePasswordStrength(newPassword);
+    if (!strength.valid) {
+      return res.status(400).json({ error: strength.error });
+    }
+
+    const nextHash = hashPassword(String(newPassword));
+    await execute('UPDATE users SET password_hash = ?, updated_at = NOW() WHERE id = ?', [
+      nextHash,
+      req.user.id,
+    ]);
+
+    // Revoke all other sessions and issue fresh cookies for the current session
+    await revokeAllUserRefreshTokens(req.user.id);
+    const accessToken = signToken(req.user);
+    const refreshToken = await createRefreshToken(req.user.id);
+    setAuthCookies(req, res, accessToken, refreshToken);
+
+    return res.json({ message: 'Password changed successfully. Other sessions have been signed out.' });
+  })
+);
+
+router.post(
+  '/forgot-password',
+  asyncHandler(async (req, res) => {
+    const email = String(req.body?.email || '').trim();
+    if (!email) {
+      return res.status(400).json({ error: 'Email address is required.' });
+    }
+
+    const genericMessage =
+      'If an active account matches that email, a password reset token has been generated (valid for 15 minutes).';
+
+    const userRow = await queryOne(
+      'SELECT id, email, is_active FROM users WHERE LOWER(email) = LOWER(?)',
+      [email]
+    );
+
+    if (!userRow || userRow.is_active === 0) {
+      return res.json({ message: genericMessage });
+    }
+
+    const rawToken = crypto.randomBytes(16).toString('hex');
+    const tokenHash = hashToken(rawToken);
+
+    await withTransaction(async (conn) => {
+      await execute(
+        'UPDATE password_reset_tokens SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL',
+        [userRow.id],
+        conn
+      );
+      await execute(
+        `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
+         VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 15 MINUTE))`,
+        [userRow.id, tokenHash],
+        conn
+      );
+    });
+
+    const payload = { message: genericMessage };
+    if (process.env.NODE_ENV !== 'production') {
+      payload.devResetToken = rawToken;
+    }
+    return res.json(payload);
+  })
+);
+
+router.post(
+  '/reset-password',
+  asyncHandler(async (req, res) => {
+    const email = String(req.body?.email || '').trim();
+    const token = String(req.body?.token || '').trim();
+    const newPassword = String(req.body?.newPassword || '');
+
+    if (!email || !token || !newPassword) {
+      return res.status(400).json({ error: 'Email, reset token, and new password are required.' });
+    }
+
+    const strength = validatePasswordStrength(newPassword);
+    if (!strength.valid) {
+      return res.status(400).json({ error: strength.error });
+    }
+
+    const tokenHash = hashToken(token);
+    const resetRow = await queryOne(
+      `SELECT t.id AS token_id, t.user_id, u.is_active
+       FROM password_reset_tokens t
+       JOIN users u ON u.id = t.user_id
+       WHERE LOWER(u.email) = LOWER(?)
+         AND t.token_hash = ?
+         AND t.used_at IS NULL
+         AND t.expires_at > NOW()`,
+      [email, tokenHash]
+    );
+
+    if (!resetRow || resetRow.is_active === 0) {
+      return res.status(400).json({ error: 'Reset token is invalid or has expired.' });
+    }
+
+    const nextHash = hashPassword(newPassword);
+    await withTransaction(async (conn) => {
+      await execute('UPDATE password_reset_tokens SET used_at = NOW() WHERE id = ?', [resetRow.token_id], conn);
+      await execute('UPDATE users SET password_hash = ?, updated_at = NOW() WHERE id = ?', [
+        nextHash,
+        resetRow.user_id,
+      ], conn);
+      await execute('UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = ? AND revoked_at IS NULL', [
+        resetRow.user_id,
+      ], conn);
+    });
+
+    return res.json({ message: 'Password reset successfully. You can now sign in with your new password.' });
   })
 );
 

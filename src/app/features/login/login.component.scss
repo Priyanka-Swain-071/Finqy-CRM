@@ -217,3 +217,113 @@
   width: 100%;
   margin-top: 4px;
 }
+
+.label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.text-link-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--primary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.auth-footer-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.dev-token-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  background: var(--info-soft);
+  border: 1px solid var(--border-strong);
+  font-size: 0.78rem;
+
+  code {
+    display: block;
+    margin-top: 2px;
+    font-size: 0.75rem;
+    word-break: break-all;
+    color: var(--text-main);
+  }
+}
+
+.strength-box {
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.strength-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.strength-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+
+.strength-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.2s ease, background-color 0.2s ease;
+
+  &.tone-danger { background: var(--danger); }
+  &.tone-warning { background: var(--warning); }
+  &.tone-info { background: var(--primary); }
+  &.tone-success { background: var(--success); }
+}
+
+.strength-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  min-width: 46px;
+  text-align: right;
+
+  &.tone-danger { color: var(--danger); }
+  &.tone-warning { color: var(--warning); }
+  &.tone-info { color: var(--primary); }
+  &.tone-success { color: var(--success); }
+}
+
+.strength-rules {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+
+  li.met {
+    color: var(--success);
+    font-weight: 600;
+  }
+}

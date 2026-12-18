@@ -140,6 +140,36 @@ export class AuthService {
     );
   }
 
+  async changePassword(currentPassword: string, newPassword: string): Promise<{ message: string }> {
+    return firstValueFrom(
+      this.http.post<{ message: string }>(
+        `${this.apiBase}/auth/change-password`,
+        { currentPassword, newPassword },
+        { withCredentials: true }
+      )
+    );
+  }
+
+  async forgotPassword(email: string): Promise<{ message: string; devResetToken?: string }> {
+    return firstValueFrom(
+      this.http.post<{ message: string; devResetToken?: string }>(
+        `${this.apiBase}/auth/forgot-password`,
+        { email },
+        { withCredentials: true }
+      )
+    );
+  }
+
+  async resetPassword(email: string, token: string, newPassword: string): Promise<{ message: string }> {
+    return firstValueFrom(
+      this.http.post<{ message: string }>(
+        `${this.apiBase}/auth/reset-password`,
+        { email, token, newPassword },
+        { withCredentials: true }
+      )
+    );
+  }
+
   clearSession(redirect = true): void {
     this.purgeLegacyStorage();
     this._user.set(null);

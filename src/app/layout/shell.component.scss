@@ -500,3 +500,139 @@
     gap: 5px;
   }
 }
+
+.sidebar-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.pwd-modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pwd-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  label {
+    font-size: 0.82rem;
+    font-weight: 600;
+  }
+
+  input {
+    width: 100%;
+    height: var(--control-height);
+    padding: 0 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    font-family: var(--font-sans);
+    font-size: var(--control-font);
+    background: var(--bg-surface);
+    color: var(--text-main);
+    outline: none;
+
+    &:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--primary-ring);
+    }
+  }
+
+  &.has-error input {
+    border-color: var(--danger);
+  }
+}
+
+.pwd-input-wrap {
+  position: relative;
+  input { padding-right: 40px; }
+}
+
+.pwd-eye-btn {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 5px;
+}
+
+.pwd-field-error {
+  font-size: 0.75rem;
+  color: var(--danger);
+  font-weight: 500;
+}
+
+.pwd-strength-box {
+  margin-top: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pwd-strength-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pwd-strength-track {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+
+.pwd-strength-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.2s ease, background-color 0.2s ease;
+
+  &.tone-danger { background: var(--danger); }
+  &.tone-warning { background: var(--warning); }
+  &.tone-info { background: var(--primary); }
+  &.tone-success { background: var(--success); }
+}
+
+.pwd-strength-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  min-width: 44px;
+  text-align: right;
+
+  &.tone-danger { color: var(--danger); }
+  &.tone-warning { color: var(--warning); }
+  &.tone-info { color: var(--primary); }
+  &.tone-success { color: var(--success); }
+}
+
+.pwd-strength-rules {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+
+  li.met {
+    color: var(--success);
+    font-weight: 600;
+  }
+}
+
+.pwd-modal-footer {
+  margin-top: 6px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
