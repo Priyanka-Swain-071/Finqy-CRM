@@ -1,5 +1,6 @@
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
 const path = require('node:path');
 const fs = require('node:fs');
 const { query, queryOne } = require('./db');
@@ -27,6 +28,22 @@ async function createApp() {
   if (process.env.TRUST_PROXY === 'true') {
     app.set('trust proxy', 1);
   }
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+          fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+          imgSrc: ["'self'", 'data:'],
+          connectSrc: ["'self'"],
+          frameAncestors: ["'none'"],
+        },
+      },
+      frameguard: { action: 'deny' },
+    })
+  );
   const allowedOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:4200')
     .split(',')
     .map((s) => s.trim())

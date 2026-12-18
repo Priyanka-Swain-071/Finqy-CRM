@@ -1088,3 +1088,12 @@ test('19. Login rate limiter blocks brute-force password attempts with 429 after
   assert.ok(got429, 'Expected 429 Too Many Requests after exceeding 10 failed login attempts');
   assert.match(got429.data.error, /Too many failed login attempts/i);
 });
+
+test('20. Helmet sets standard HTTP security headers and hides X-Powered-By', async () => {
+  const res = await fetch(`${baseUrl}/api/health`);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(res.headers.get('x-frame-options'), 'DENY');
+  assert.ok(res.headers.get('content-security-policy'), 'CSP header should be set');
+  assert.equal(res.headers.get('x-powered-by'), null, 'X-Powered-By header should be removed');
+});
