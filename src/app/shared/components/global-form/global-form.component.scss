@@ -594,6 +594,7 @@
 }
 
 .custom-select-opt {
+  flex-shrink: 0;
   width: 100%;
   text-align: left;
   padding: 8px 10px;

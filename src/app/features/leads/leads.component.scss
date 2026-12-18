@@ -1,10 +1,26 @@
-.lookup-card { margin-bottom: 24px; }
+.lookup-card {
+  margin-bottom: 24px;
+
+  .card-header {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px 20px;
+
+    > div:first-child {
+      flex: 1 1 280px;
+      min-width: 0;
+    }
+  }
+}
 .sub-text { margin: 2px 0 0; font-size: 0.82rem; color: var(--text-muted); }
 
 .sim-controls {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
   gap: 10px;
+  flex-shrink: 0;
 }
 
 .sales-select {
@@ -16,15 +32,28 @@
   font-family: var(--font-sans);
   font-size: var(--control-font-sm);
   font-weight: 600;
-  min-width: 220px;
-  max-width: 100%;
+  min-width: 210px;
+  max-width: 260px;
+}
+
+@media (max-width: 1120px) {
+  .sim-controls {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .sales-select {
+    flex: 1 1 220px;
+    min-width: 0;
+    max-width: none;
+  }
 }
 
 @media (max-width: 640px) {
-  .sim-controls,
   .sales-select {
+    flex: 1 1 100%;
     width: 100%;
-    min-width: 0;
   }
 }
 

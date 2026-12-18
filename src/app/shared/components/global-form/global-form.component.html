@@ -14,26 +14,15 @@
 
       @switch (field.type) {
       @case ('select') {
-      <div
-        class="custom-select"
-        [class.open]="openSelectKey() === field.key"
-        [class.disabled]="form.get(field.key)?.disabled"
-      >
-        <button
-          type="button"
-          [id]="'gf-' + field.key"
-          class="field-input custom-select-trigger"
-          [disabled]="form.get(field.key)?.disabled"
-          (click)="toggleSelectDropdown(field.key, $event)"
-        >
-          <span
-            class="custom-select-text"
-            [class.placeholder]="
+      <div class="custom-select" [class.open]="openSelectKey() === field.key"
+        [class.disabled]="form.get(field.key)?.disabled">
+        <button type="button" [id]="'gf-' + field.key" class="field-input custom-select-trigger"
+          [disabled]="form.get(field.key)?.disabled" (click)="toggleSelectDropdown(field.key, $event)">
+          <span class="custom-select-text" [class.placeholder]="
               form.get(field.key)?.value === null ||
               form.get(field.key)?.value === undefined ||
               form.get(field.key)?.value === ''
-            "
-          >
+            ">
             {{ selectedOptionLabel(field) }}
           </span>
           <app-icon name="chevron-down" [size]="15" class="custom-select-arrow" />
@@ -41,22 +30,15 @@
 
         @if (openSelectKey() === field.key) {
         <div class="custom-select-menu" (click)="$event.stopPropagation()">
-          <button
-            type="button"
-            class="custom-select-opt"
+          <button type="button" class="custom-select-opt"
             [class.selected]="form.get(field.key)?.value === null || form.get(field.key)?.value === undefined"
-            (click)="selectOptionValue(field.key, null)"
-          >
+            (click)="selectOptionValue(field.key, null)">
             {{ field.emptyOptionLabel || ('Select ' + field.label) }}
           </button>
           @for (opt of field.options || []; track opt.value) {
-          <button
-            type="button"
-            class="custom-select-opt"
-            [class.selected]="isSelectOptionSelected(field.key, opt.value)"
-            [disabled]="opt.disabled"
-            (click)="selectOptionValue(field.key, opt.value)"
-          >
+          <button type="button" class="custom-select-opt"
+            [class.selected]="isSelectOptionSelected(field.key, opt.value)" [disabled]="opt.disabled"
+            (click)="selectOptionValue(field.key, opt.value)">
             {{ opt.label }}
           </button>
           }
@@ -71,13 +53,8 @@
         <div class="ms-toolbar">
           <div class="ms-search-wrap">
             <app-icon name="search" [size]="14" />
-            <input
-              type="text"
-              class="ms-search"
-              placeholder="Filter roles..."
-              [value]="multiSearch()[field.key] || ''"
-              (input)="setMultiSearch(field.key, $any($event.target).value)"
-            />
+            <input type="text" class="ms-search" placeholder="Filter roles..." [value]="multiSearch()[field.key] || ''"
+              (input)="setMultiSearch(field.key, $any($event.target).value)" />
           </div>
           <div class="ms-meta">
             <span class="ms-count">{{ multiSelectedCount(field.key) }} selected</span>
@@ -99,12 +76,8 @@
           <div class="ms-grid">
             @for (opt of filteredMultiOptions(field); track opt.value) {
             <label class="ms-card" [class.checked]="isMultiSelected(field.key, opt.value)">
-              <input
-                type="checkbox"
-                class="ms-checkbox"
-                [checked]="isMultiSelected(field.key, opt.value)"
-                (change)="toggleMultiValue(field.key, opt.value)"
-              />
+              <input type="checkbox" class="ms-checkbox" [checked]="isMultiSelected(field.key, opt.value)"
+                (change)="toggleMultiValue(field.key, opt.value)" />
               <div class="ms-copy">
                 <div class="ms-top">
                   <span class="ms-label">{{ opt.label }}</span>

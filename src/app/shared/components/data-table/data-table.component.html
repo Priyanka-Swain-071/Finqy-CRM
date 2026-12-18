@@ -1,84 +1,64 @@
 <div class="table-shell card">
   @if (showToolbar()) {
-    <div class="table-toolbar">
-      <div class="toolbar-left">
-        @if (searchable()) {
-          <div class="search-box">
-            <app-icon name="search" [size]="16" />
-            <input
-              type="text"
-              [placeholder]="searchPlaceholder()"
-              [ngModel]="searchQuery()"
-              (ngModelChange)="onSearchChange($event)"
-            />
-            @if (searchQuery()) {
-              <button type="button" class="clear-search" (click)="onSearchChange('')">
-                <app-icon name="x" [size]="14" />
-              </button>
-            }
-          </div>
+  <div class="table-toolbar">
+    <div class="toolbar-left">
+      @if (searchable()) {
+      <div class="search-box">
+        <app-icon name="search" [size]="16" />
+        <input type="text" [placeholder]="searchPlaceholder()" [ngModel]="searchQuery()"
+          (ngModelChange)="onSearchChange($event)" />
+        @if (searchQuery()) {
+        <button type="button" class="clear-search" (click)="onSearchChange('')">
+          <app-icon name="x" [size]="14" />
+        </button>
         }
+      </div>
+      }
 
-        @for (f of filters(); track f.key) {
-          @if (f.type === 'date') {
-            <div class="filter-item">
-              <label class="filter-label">{{ f.label }}</label>
-              <input
-                type="date"
-                class="filter-select"
-                [ngModel]="filterValues()[f.key] || ''"
-                (ngModelChange)="onFilterChange(f.key, $event)"
-              />
-            </div>
-          } @else {
-            <div class="dt-select" [class.open]="openDropdown() === 'f-' + f.key">
-              <button
-                type="button"
-                class="filter-select dt-select-trigger"
-                [attr.aria-label]="f.label"
-                (click)="toggleDropdown('f-' + f.key, $event)"
-              >
-                <span class="dt-select-text">{{ selectedFilterLabel(f) }}</span>
-                <app-icon name="chevron-down" [size]="14" class="dt-select-arrow" />
-              </button>
+      @for (f of filters(); track f.key) {
+      @if (f.type === 'date') {
+      <div class="filter-item">
+        <label class="filter-label">{{ f.label }}</label>
+        <input type="date" class="filter-select" [ngModel]="filterValues()[f.key] || ''"
+          (ngModelChange)="onFilterChange(f.key, $event)" />
+      </div>
+      } @else {
+      <div class="dt-select" [class.open]="openDropdown() === 'f-' + f.key">
+        <button type="button" class="filter-select dt-select-trigger" [attr.aria-label]="f.label"
+          (click)="toggleDropdown('f-' + f.key, $event)">
+          <span class="dt-select-text">{{ selectedFilterLabel(f) }}</span>
+          <app-icon name="chevron-down" [size]="14" class="dt-select-arrow" />
+        </button>
 
-              @if (openDropdown() === 'f-' + f.key) {
-                <div class="dt-select-menu" (click)="$event.stopPropagation()">
-                  <button
-                    type="button"
-                    class="dt-select-opt"
-                    [class.selected]="!(filterValues()[f.key])"
-                    (click)="pickFilter(f.key, '')"
-                  >
-                    All {{ f.label }}
-                  </button>
-                  @for (opt of f.options || []; track opt.value) {
-                    <button
-                      type="button"
-                      class="dt-select-opt"
-                      [class.selected]="isFilterSelected(f.key, opt.value)"
-                      (click)="pickFilter(f.key, opt.value)"
-                    >
-                      {{ opt.label }}
-                    </button>
-                  }
-                </div>
-              }
-            </div>
-          }
-        }
-
-        @if (hasActiveFilters()) {
-          <button type="button" class="btn btn-ghost btn-sm" (click)="clearAllFilters()">
-            Reset
+        @if (openDropdown() === 'f-' + f.key) {
+        <div class="dt-select-menu" (click)="$event.stopPropagation()">
+          <button type="button" class="dt-select-opt" [class.selected]="!(filterValues()[f.key])"
+            (click)="pickFilter(f.key, '')">
+            All {{ f.label }}
           </button>
+          @for (opt of f.options || []; track opt.value) {
+          <button type="button" class="dt-select-opt" [class.selected]="isFilterSelected(f.key, opt.value)"
+            (click)="pickFilter(f.key, opt.value)">
+            {{ opt.label }}
+          </button>
+          }
+        </div>
         }
       </div>
+      }
+      }
 
-      <div class="toolbar-right">
-        <ng-content select="[table-actions]" />
-      </div>
+      @if (hasActiveFilters()) {
+      <button type="button" class="btn btn-ghost btn-sm" (click)="clearAllFilters()">
+        Reset
+      </button>
+      }
     </div>
+
+    <div class="toolbar-right">
+      <ng-content select="[table-actions]" />
+    </div>
+  </div>
   }
 
   <div class="table-scroll">
@@ -86,138 +66,106 @@
       <thead>
         <tr>
           @for (col of columns(); track col.key) {
-            <th
-              [style.width]="col.width || null"
-              [class.text-right]="col.align === 'right'"
-              [class.text-center]="col.align === 'center'"
-              [class.sortable]="col.sortable"
-              (click)="col.sortable && toggleSort(col.key)"
-            >
-              <span class="th-inner">
-                {{ col.label }}
-                @if (col.sortable && sortKey() === col.key) {
-                  <span class="sort-indicator">{{ sortDir() === 'asc' ? '↑' : '↓' }}</span>
-                }
-              </span>
-            </th>
+          <th [style.width]="col.width || null" [class.text-right]="col.align === 'right'"
+            [class.text-center]="col.align === 'center'" [class.sortable]="col.sortable"
+            (click)="col.sortable && toggleSort(col.key)">
+            <span class="th-inner">
+              {{ col.label }}
+              @if (col.sortable && sortKey() === col.key) {
+              <span class="sort-indicator">{{ sortDir() === 'asc' ? '↑' : '↓' }}</span>
+              }
+            </span>
+          </th>
           }
         </tr>
       </thead>
 
       <tbody>
         @if (loading()) {
-          @for (sk of [1, 2, 3, 4, 5]; track sk) {
-            <tr class="skeleton-row">
-              @for (col of columns(); track col.key) {
-                <td><div class="skeleton-bar"></div></td>
-              }
-            </tr>
+        @for (sk of [1, 2, 3, 4, 5]; track sk) {
+        <tr class="skeleton-row">
+          @for (col of columns(); track col.key) {
+          <td>
+            <div class="skeleton-bar"></div>
+          </td>
           }
+        </tr>
+        }
         } @else if (displayedRows().length === 0) {
-          <tr>
-            <td [attr.colspan]="columns().length" class="empty-cell">
-              <div class="empty-state">
-                <div class="empty-icon">
-                  <app-icon name="search" [size]="24" />
-                </div>
-                <div class="empty-title">{{ emptyTitle() }}</div>
-                <div class="empty-desc">{{ emptyMessage() }}</div>
+        <tr>
+          <td [attr.colspan]="columns().length" class="empty-cell">
+            <div class="empty-state">
+              <div class="empty-icon">
+                <app-icon name="search" [size]="24" />
               </div>
-            </td>
-          </tr>
+              <div class="empty-title">{{ emptyTitle() }}</div>
+              <div class="empty-desc">{{ emptyMessage() }}</div>
+            </div>
+          </td>
+        </tr>
         } @else {
-          @for (row of displayedRows(); track trackRow($index, row)) {
-            <tr
-              [class.clickable]="rowClickable()"
-              (click)="rowClickable() && rowClicked.emit(row)"
-            >
-              @for (col of columns(); track col.key) {
-                <td
-                  [class.text-right]="col.align === 'right'"
-                  [class.text-center]="col.align === 'center'"
-                >
-                  @if (getTemplate(col.key); as tpl) {
-                    <ng-container
-                      *ngTemplateOutlet="tpl; context: { $implicit: row, row: row, value: row[col.key] }"
-                    />
-                  } @else {
-                    {{ row[col.key] ?? '—' }}
-                  }
-                </td>
-              }
-            </tr>
+        @for (row of displayedRows(); track trackRow($index, row)) {
+        <tr [class.clickable]="rowClickable()" (click)="rowClickable() && rowClicked.emit(row)">
+          @for (col of columns(); track col.key) {
+          <td [class.text-right]="col.align === 'right'" [class.text-center]="col.align === 'center'">
+            @if (getTemplate(col.key); as tpl) {
+            <ng-container *ngTemplateOutlet="tpl; context: { $implicit: row, row: row, value: row[col.key] }" />
+            } @else {
+            {{ row[col.key] ?? '—' }}
+            }
+          </td>
           }
+        </tr>
+        }
         }
       </tbody>
     </table>
   </div>
 
   @if (paginated() && effectiveTotal() > 0) {
-    <div class="table-pagination">
-      <div class="pagination-info">
-        Showing <strong>{{ rangeStart() }}–{{ rangeEnd() }}</strong> of
-        <strong>{{ effectiveTotal() }}</strong> records
+  <div class="table-pagination">
+    <div class="pagination-info">
+      Showing <strong>{{ rangeStart() }}–{{ rangeEnd() }}</strong> of
+      <strong>{{ effectiveTotal() }}</strong> records
+    </div>
+
+    <div class="pagination-controls">
+      <div class="dt-select dt-page-select drop-up" [class.open]="openDropdown() === 'page-size'">
+        <button type="button" class="page-size-select dt-select-trigger" aria-label="Rows per page"
+          (click)="toggleDropdown('page-size', $event)">
+          <span class="dt-select-text">{{ currentPageSize() }} / page</span>
+          <app-icon name="chevron-down" [size]="13" class="dt-select-arrow" />
+        </button>
+
+        @if (openDropdown() === 'page-size') {
+        <div class="dt-select-menu" (click)="$event.stopPropagation()">
+          @for (size of [5, 10, 20, 50]; track size) {
+          <button type="button" class="dt-select-opt" [class.selected]="currentPageSize() === size"
+            (click)="pickPageSize(size)">
+            {{ size }} / page
+          </button>
+          }
+        </div>
+        }
       </div>
 
-      <div class="pagination-controls">
-        <div class="dt-select dt-page-select drop-up" [class.open]="openDropdown() === 'page-size'">
-          <button
-            type="button"
-            class="page-size-select dt-select-trigger"
-            aria-label="Rows per page"
-            (click)="toggleDropdown('page-size', $event)"
-          >
-            <span class="dt-select-text">{{ currentPageSize() }} / page</span>
-            <app-icon name="chevron-down" [size]="13" class="dt-select-arrow" />
-          </button>
+      <div class="page-buttons">
+        <button type="button" class="page-btn" [disabled]="currentPage() <= 1" (click)="goToPage(currentPage() - 1)">
+          <app-icon name="chevron-left" [size]="15" />
+        </button>
 
-          @if (openDropdown() === 'page-size') {
-            <div class="dt-select-menu" (click)="$event.stopPropagation()">
-              @for (size of [5, 10, 20, 50]; track size) {
-                <button
-                  type="button"
-                  class="dt-select-opt"
-                  [class.selected]="currentPageSize() === size"
-                  (click)="pickPageSize(size)"
-                >
-                  {{ size }} / page
-                </button>
-              }
-            </div>
-          }
-        </div>
+        @for (p of visiblePages(); track p) {
+        <button type="button" class="page-btn" [class.active]="p === currentPage()" (click)="goToPage(p)">
+          {{ p }}
+        </button>
+        }
 
-        <div class="page-buttons">
-          <button
-            type="button"
-            class="page-btn"
-            [disabled]="currentPage() <= 1"
-            (click)="goToPage(currentPage() - 1)"
-          >
-            <app-icon name="chevron-left" [size]="15" />
-          </button>
-
-          @for (p of visiblePages(); track p) {
-            <button
-              type="button"
-              class="page-btn"
-              [class.active]="p === currentPage()"
-              (click)="goToPage(p)"
-            >
-              {{ p }}
-            </button>
-          }
-
-          <button
-            type="button"
-            class="page-btn"
-            [disabled]="currentPage() >= totalPages()"
-            (click)="goToPage(currentPage() + 1)"
-          >
-            <app-icon name="chevron-right" [size]="15" />
-          </button>
-        </div>
+        <button type="button" class="page-btn" [disabled]="currentPage() >= totalPages()"
+          (click)="goToPage(currentPage() + 1)">
+          <app-icon name="chevron-right" [size]="15" />
+        </button>
       </div>
     </div>
+  </div>
   }
 </div>
