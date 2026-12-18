@@ -2,6 +2,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { environment } from '../../../environments/environment';
 import { AuthUser, DemoAccount, PermissionAction } from '../models/types';
 
 const TOKEN_KEY = 'nexus_admin_token';
@@ -11,6 +12,7 @@ const USER_KEY = 'nexus_admin_user';
 export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
+  private readonly apiBase = environment.apiBaseUrl;
 
   private readonly _token = signal<string | null>(localStorage.getItem(TOKEN_KEY));
   private readonly _user = signal<AuthUser | null>(this.loadStoredUser());
@@ -54,7 +56,7 @@ export class AuthService {
 
   async login(email: string, password: string): Promise<AuthUser> {
     const res = await firstValueFrom(
-      this.http.post<{ token: string; user: AuthUser }>('/api/auth/login', { email, password })
+      this.http.post<{ token: string; user: AuthUser }>(`${this.apiBase}/auth/login`, { email, password })
     );
     localStorage.setItem(TOKEN_KEY, res.token);
     localStorage.setItem(USER_KEY, JSON.stringify(res.user));
@@ -68,7 +70,7 @@ export class AuthService {
     if (!this._token()) return;
     try {
       const res = await firstValueFrom(
-        this.http.get<{ user: AuthUser; unreadNotifications: number }>('/api/auth/me')
+        this.http.get<{ user: AuthUser; unreadNotifications: number }>(`${this.apiBase}/auth/me`)
       );
       localStorage.setItem(USER_KEY, JSON.stringify(res.user));
       this._user.set(res.user);
@@ -80,7 +82,7 @@ export class AuthService {
 
   async getDemoAccounts(): Promise<{ defaultPassword: string; accounts: DemoAccount[] }> {
     return firstValueFrom(
-      this.http.get<{ defaultPassword: string; accounts: DemoAccount[] }>('/api/auth/demo-accounts')
+      this.http.get<{ defaultPassword: string; accounts: DemoAccount[] }>(`${this.apiBase}/auth/demo-accounts`)
     );
   }
 

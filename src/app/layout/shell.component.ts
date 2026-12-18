@@ -8,6 +8,7 @@ import { ApiService } from '../core/services/api.service';
 import { ModalService } from '../core/services/modal.service';
 import { ThemeService } from '../core/services/theme.service';
 import { ToastService } from '../core/services/toast.service';
+import { environment } from '../../environments/environment';
 import { debouncedSignal } from '../core/utils/reactive.utils';
 import { DemoAccount, NotificationItem } from '../core/models/types';
 import { IconComponent, IconName } from '../shared/components/icon/icon.component';
@@ -56,6 +57,7 @@ export class ShellComponent implements OnInit {
   );
 
   readonly canFetchPersonaAccounts = computed(() => {
+    if (!environment.enablePersonaSwitcher) return false;
     const u = this.auth.currentUser();
     if (!u) return false;
     if (u.isAdmin || u.isHr) return true;

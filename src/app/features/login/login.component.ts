@@ -5,6 +5,7 @@ import { Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { ToastService } from '../../core/services/toast.service';
+import { environment } from '../../../environments/environment';
 import { IconComponent } from '../../shared/components/icon/icon.component';
 
 @Component({
@@ -25,8 +26,8 @@ export class LoginComponent implements OnInit {
   readonly showPwd = signal(false);
 
   readonly form = this.fb.nonNullable.group({
-    email: ['admin@company.com', [Validators.required, Validators.email]],
-    password: ['Password@123', [Validators.required, Validators.pattern(/\S/)]],
+    email: [environment.prefillDemoLogin ? 'admin@company.com' : '', [Validators.required, Validators.email]],
+    password: [environment.prefillDemoLogin ? 'Password@123' : '', [Validators.required, Validators.pattern(/\S/)]],
   });
 
   ngOnInit(): void {

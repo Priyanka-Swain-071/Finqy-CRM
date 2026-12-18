@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable, firstValueFrom } from 'rxjs';
 import { shareReplay } from 'rxjs/operators';
+import { environment } from '../../../environments/environment';
 import {
   ActivationRequest,
   CityRecord,
@@ -27,11 +28,16 @@ import {
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private readonly http = inject(HttpClient);
+  private readonly baseUrl = environment.apiBaseUrl;
+
+  private url(path: string): string {
+    return `${this.baseUrl}${path}`;
+  }
 
   // Dashboard
   getDashboardSummary$(): Observable<{ stats: DashboardSummary; charts?: DashboardCharts }> {
     return this.http
-      .get<{ stats: DashboardSummary; charts?: DashboardCharts }>('/api/dashboard/summary')
+      .get<{ stats: DashboardSummary; charts?: DashboardCharts }>(this.url('/dashboard/summary'))
       .pipe(shareReplay({ bufferSize: 1, refCount: true }));
   }
 
@@ -49,7 +55,7 @@ export class ApiService {
         params = params.set(k, String(v));
       }
     }
-    return this.http.get<PaginatedResponse<UserRecord>>('/api/users', { params });
+    return this.http.get<PaginatedResponse<UserRecord>>(this.url('/users'), { params });
   }
 
   getUsers(query: Record<string, string | number | boolean | undefined>) {
@@ -59,7 +65,7 @@ export class ApiService {
   getUsersByRole(roleId: number) {
     return firstValueFrom(
       this.http.get<{ items: { id: number; name: string; email: string; isActive: boolean; roleName: string }[] }>(
-        `/api/users/by-role/${roleId}`
+        `${this.baseUrl}/users/by-role/${roleId}`
       )
     );
   }
@@ -76,93 +82,93 @@ export class ApiService {
           roleName: string;
           isSameRole: boolean;
         }[];
-      }>(`/api/users/reporting-candidates/${roleId}`)
+      }>(`${this.baseUrl}/users/reporting-candidates/${roleId}`)
     );
   }
 
   createUser(payload: Record<string, unknown>) {
     return firstValueFrom(
-      this.http.post<{ message: string; user: UserRecord }>('/api/users', payload)
+      this.http.post<{ message: string; user: UserRecord }>(this.url('/users'), payload)
     );
   }
 
   updateUser(id: number, payload: Record<string, unknown>) {
     return firstValueFrom(
-      this.http.put<{ message: string; user: UserRecord }>(`/api/users/${id}`, payload)
+      this.http.put<{ message: string; user: UserRecord }>(`${this.baseUrl}/users/${id}`, payload)
     );
   }
 
   toggleUserStatus(id: number, isActive: boolean) {
     return firstValueFrom(
-      this.http.patch<{ message: string; user: UserRecord }>(`/api/users/${id}/status`, { isActive })
+      this.http.patch<{ message: string; user: UserRecord }>(`${this.baseUrl}/users/${id}/status`, { isActive })
     );
   }
 
   // Locations (States, Hubs, Cities)
   getStates() {
-    return firstValueFrom(this.http.get<{ items: StateRecord[] }>('/api/locations/states'));
+    return firstValueFrom(this.http.get<{ items: StateRecord[] }>(this.url('/locations/states')));
   }
 
   createState(payload: { name: string; code?: string }) {
-    return firstValueFrom(this.http.post<{ message: string }>('/api/locations/states', payload));
+    return firstValueFrom(this.http.post<{ message: string }>(this.url('/locations/states'), payload));
   }
 
   updateState(id: number, payload: { name: string; code?: string }) {
     return firstValueFrom(
-      this.http.put<{ message: string }>(`/api/locations/states/${id}`, payload)
+      this.http.put<{ message: string }>(`${this.baseUrl}/locations/states/${id}`, payload)
     );
   }
 
   toggleStateStatus(id: number, isActive: boolean) {
     return firstValueFrom(
-      this.http.patch<{ message: string }>(`/api/locations/states/${id}/status`, { isActive })
+      this.http.patch<{ message: string }>(`${this.baseUrl}/locations/states/${id}/status`, { isActive })
     );
   }
 
   getLocations() {
-    return firstValueFrom(this.http.get<{ items: LocationHubRecord[] }>('/api/locations/hubs'));
+    return firstValueFrom(this.http.get<{ items: LocationHubRecord[] }>(this.url('/locations/hubs')));
   }
 
   createLocation(payload: { name: string; description?: string }) {
-    return firstValueFrom(this.http.post<{ message: string }>('/api/locations/hubs', payload));
+    return firstValueFrom(this.http.post<{ message: string }>(this.url('/locations/hubs'), payload));
   }
 
   updateLocation(id: number, payload: { name: string; description?: string }) {
     return firstValueFrom(
-      this.http.put<{ message: string }>(`/api/locations/hubs/${id}`, payload)
+      this.http.put<{ message: string }>(`${this.baseUrl}/locations/hubs/${id}`, payload)
     );
   }
 
   toggleLocationStatus(id: number, isActive: boolean) {
     return firstValueFrom(
-      this.http.patch<{ message: string }>(`/api/locations/hubs/${id}/status`, { isActive })
+      this.http.patch<{ message: string }>(`${this.baseUrl}/locations/hubs/${id}/status`, { isActive })
     );
   }
 
   getCities() {
-    return firstValueFrom(this.http.get<{ items: CityRecord[] }>('/api/locations/cities'));
+    return firstValueFrom(this.http.get<{ items: CityRecord[] }>(this.url('/locations/cities')));
   }
 
   createCity(payload: { name: string; stateId: number; locationId: number }) {
-    return firstValueFrom(this.http.post<{ message: string }>('/api/locations/cities', payload));
+    return firstValueFrom(this.http.post<{ message: string }>(this.url('/locations/cities'), payload));
   }
 
   updateCity(id: number, payload: { name: string; stateId: number; locationId: number }) {
     return firstValueFrom(
-      this.http.put<{ message: string }>(`/api/locations/cities/${id}`, payload)
+      this.http.put<{ message: string }>(`${this.baseUrl}/locations/cities/${id}`, payload)
     );
   }
 
   toggleCityStatus(id: number, isActive: boolean) {
     return firstValueFrom(
-      this.http.patch<{ message: string }>(`/api/locations/cities/${id}/status`, { isActive })
+      this.http.patch<{ message: string }>(`${this.baseUrl}/locations/cities/${id}/status`, { isActive })
     );
   }
 
   // Roles & Hierarchy
   getRoles() {
     return firstValueFrom(
-      this.http.get<{ items: RoleRecord[]; permissionCatalog?: PermissionCatalogItem[] }>('/api/roles')
+      this.http.get<{ items: RoleRecord[]; permissionCatalog?: PermissionCatalogItem[] }>(this.url('/roles'))
     );
   }
 
@@ -172,14 +178,14 @@ export class ApiService {
         roots: RoleTreeNode[];
         flat: RoleRecord[];
         permissionCatalog?: PermissionCatalogItem[];
-      }>('/api/roles/tree')
+      }>(this.url('/roles/tree'))
     );
   }
 
   updateRolePermissions(id: number, permissions: RolePermissions) {
     return firstValueFrom(
       this.http.patch<{ message: string; role: RoleRecord; roles: RoleRecord[] }>(
-        `/api/roles/${id}/permissions`,
+        `${this.baseUrl}/roles/${id}/permissions`,
         { permissions }
       )
     );
@@ -188,7 +194,7 @@ export class ApiService {
   createRole(payload: Record<string, unknown>) {
     return firstValueFrom(
       this.http.post<{ message: string; role: RoleRecord; roles: RoleRecord[] }>(
-        '/api/roles',
+        this.url('/roles'),
         payload
       )
     );
@@ -197,7 +203,7 @@ export class ApiService {
   updateRole(id: number, payload: Record<string, unknown>) {
     return firstValueFrom(
       this.http.put<{ message: string; role: RoleRecord; roles: RoleRecord[] }>(
-        `/api/roles/${id}`,
+        `${this.baseUrl}/roles/${id}`,
         payload
       )
     );
@@ -205,7 +211,7 @@ export class ApiService {
 
   toggleRoleStatus(id: number, isActive: boolean) {
     return firstValueFrom(
-      this.http.patch<{ message: string }>(`/api/roles/${id}/status`, { isActive })
+      this.http.patch<{ message: string }>(`${this.baseUrl}/roles/${id}/status`, { isActive })
     );
   }
 
@@ -217,7 +223,7 @@ export class ApiService {
         params = params.set(k, String(v));
       }
     }
-    return this.http.get<MyTeamResponse>('/api/team/my-team', { params });
+    return this.http.get<MyTeamResponse>(this.url('/team/my-team'), { params });
   }
 
   getMyTeam(query: Record<string, string | number | undefined> = {}) {
@@ -233,7 +239,7 @@ export class ApiService {
       user: TeamMember;
       directReports: TeamMember[];
       totalSubordinates: number;
-    }>(`/api/team/users/${userId}`);
+    }>(`${this.baseUrl}/team/users/${userId}`);
   }
 
   getTeamUserDetail(userId: number) {
@@ -248,14 +254,14 @@ export class ApiService {
         salesUsers: LeadSalesUserSummary[];
         assignableSalesUsers: LeadSalesUserSummary[];
         cities: LeadCityOption[];
-      }>('/api/leads')
+      }>(this.url('/leads'))
     );
   }
 
   lookupLeadVisibility$(salesUserId: number, cityId?: number | null): Observable<LeadVisibilityLookup> {
     let params = new HttpParams();
     if (cityId) params = params.set('cityId', String(cityId));
-    return this.http.get<LeadVisibilityLookup>(`/api/leads/visibility-lookup/${salesUserId}`, {
+    return this.http.get<LeadVisibilityLookup>(`${this.baseUrl}/leads/visibility-lookup/${salesUserId}`, {
       params,
     });
   }
@@ -266,18 +272,18 @@ export class ApiService {
 
   createLead(payload: Record<string, unknown>) {
     return firstValueFrom(
-      this.http.post<{ message: string; leadId: number; lead: LeadRecord }>('/api/leads', payload)
+      this.http.post<{ message: string; leadId: number; lead: LeadRecord }>(this.url('/leads'), payload)
     );
   }
 
   updateLead(id: number, payload: Record<string, unknown>) {
     return firstValueFrom(
-      this.http.put<{ message: string; lead: LeadRecord }>(`/api/leads/${id}`, payload)
+      this.http.put<{ message: string; lead: LeadRecord }>(`${this.baseUrl}/leads/${id}`, payload)
     );
   }
 
   deleteLead(id: number) {
-    return firstValueFrom(this.http.delete<{ message: string }>(`/api/leads/${id}`));
+    return firstValueFrom(this.http.delete<{ message: string }>(`${this.baseUrl}/leads/${id}`));
   }
 
   performLeadOpsAction(
@@ -286,7 +292,7 @@ export class ApiService {
   ) {
     return firstValueFrom(
       this.http.patch<{ message: string; lead: LeadRecord }>(
-        `/api/leads/${leadId}/ops-action`,
+        `${this.baseUrl}/leads/${leadId}/ops-action`,
         payload
       )
     );
@@ -306,20 +312,20 @@ export class ApiService {
           mappedLabel: string;
           hasPendingRequest: boolean;
         }>;
-      }>('/api/activation-requests/eligible-users')
+      }>(this.url('/activation-requests/eligible-users'))
     );
   }
 
   getMyActivationRequests() {
     return firstValueFrom(
-      this.http.get<{ items: ActivationRequest[] }>('/api/activation-requests/my-requests')
+      this.http.get<{ items: ActivationRequest[] }>(this.url('/activation-requests/my-requests'))
     );
   }
 
   raiseActivationRequest(payload: { targetUserId: number; reason: string }) {
     return firstValueFrom(
       this.http.post<{ message: string; request: ActivationRequest }>(
-        '/api/activation-requests',
+        this.url('/activation-requests'),
         payload
       )
     );
@@ -330,7 +336,7 @@ export class ApiService {
     for (const [k, v] of Object.entries(query)) {
       if (v) params = params.set(k, v);
     }
-    return this.http.get<{ items: ActivationRequest[] }>('/api/activation-requests/hr-queue', {
+    return this.http.get<{ items: ActivationRequest[] }>(this.url('/activation-requests/hr-queue'), {
       params,
     });
   }
@@ -342,7 +348,7 @@ export class ApiService {
   decideActivationRequest(id: number, payload: { decision: 'Approved' | 'Rejected'; remark: string }) {
     return firstValueFrom(
       this.http.post<{ message: string; request: ActivationRequest }>(
-        `/api/activation-requests/${id}/decide`,
+        `${this.baseUrl}/activation-requests/${id}/decide`,
         payload
       )
     );
@@ -350,7 +356,7 @@ export class ApiService {
 
   // Notifications
   getNotifications$(): Observable<{ unreadCount: number; items: NotificationItem[] }> {
-    return this.http.get<{ unreadCount: number; items: NotificationItem[] }>('/api/notifications');
+    return this.http.get<{ unreadCount: number; items: NotificationItem[] }>(this.url('/notifications'));
   }
 
   getNotifications() {
@@ -358,11 +364,11 @@ export class ApiService {
   }
 
   markNotificationRead(id: number) {
-    return firstValueFrom(this.http.patch<{ message: string }>(`/api/notifications/${id}/read`, {}));
+    return firstValueFrom(this.http.patch<{ message: string }>(`${this.baseUrl}/notifications/${id}/read`, {}));
   }
 
   markAllNotificationsRead() {
-    return firstValueFrom(this.http.patch<{ message: string }>('/api/notifications/read-all', {}));
+    return firstValueFrom(this.http.patch<{ message: string }>(this.url('/notifications/read-all'), {}));
   }
 }
 
