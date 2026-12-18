@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpClient, HttpContext, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { authInterceptor, SILENT_AUTH_CHECK } from './auth.interceptor';
+import { authInterceptor, resetGlobalErrorToastThrottle, SILENT_AUTH_CHECK } from './auth.interceptor';
 import { AuthService } from '../services/auth.service';
 import { ToastService } from '../services/toast.service';
 
@@ -13,6 +13,7 @@ describe('authInterceptor', () => {
   let toastSpy: jasmine.SpyObj<ToastService>;
 
   beforeEach(() => {
+    resetGlobalErrorToastThrottle();
     refreshSessionSpy = jasmine.createSpy('refreshSession').and.resolveTo(false);
     clearSessionSpy = jasmine.createSpy('clearSession');
     toastSpy = jasmine.createSpyObj<ToastService>('ToastService', ['warning', 'error', 'success', 'info']);
@@ -114,5 +115,37 @@ describe('authInterceptor', () => {
     expect(refreshSessionSpy).not.toHaveBeenCalled();
     expect(toastSpy.warning).not.toHaveBeenCalled();
     expect(clearSessionSpy).not.toHaveBeenCalled();
+  });
+
+  it('should show Server Unreachable toast centrally on status 0', () => {
+    http.get('/api/leads').subscribe({ error: () => {} });
+    const req = httpMock.expectOne('/api/leads');
+    req.error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
+
+    expect(toastSpy.error).toHaveBeenCalledWith(
+      'Server Unreachable',
+      'Unable to reach the backend API. Check your network connection or ensure the server is running.'
+    );
+    expect(refreshSessionSpy).not.toHaveBeenCalled();
+  });
+
+  it('should show Server Error toast centrally on 5xx and throttle duplicate bursts', () => {
+    http.get('/api/users').subscribe({ error: () => {} });
+    http.get('/api/roles').subscribe({ error: () => {} });
+
+    httpMock.expectOne('/api/users').flush({ error: 'Database unavailable' }, { status: 503, statusText: 'Service Unavailable' });
+    httpMock.expectOne('/api/roles').flush({ error: 'Internal error' }, { status: 500, statusText: 'Internal Server Error' });
+
+    expect(toastSpy.error).toHaveBeenCalledTimes(1);
+    expect(toastSpy.error).toHaveBeenCalledWith('Server Error', 'Database unavailable');
+  });
+
+  it('should suppress global error toasts when SILENT_AUTH_CHECK is set', () => {
+    http
+      .get('/api/auth/session', { context: new HttpContext().set(SILENT_AUTH_CHECK, true) })
+      .subscribe({ error: () => {} });
+    httpMock.expectOne('/api/auth/session').error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
+
+    expect(toastSpy.error).not.toHaveBeenCalled();
   });
 });
