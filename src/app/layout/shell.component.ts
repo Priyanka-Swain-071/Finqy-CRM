@@ -220,7 +220,7 @@ export class ShellComponent implements OnInit {
     });
     if (!confirmed) return;
 
-    this.auth.logout(true);
+    await this.auth.logout(true);
     this.toast.info('Signed Out', 'You have been logged out securely.');
   }
 }

@@ -11,22 +11,35 @@ const { dbConfig, queryOne, closePool } = require('../db');
 let server;
 let baseUrl;
 
-async function api(method, urlPath, body = null, token = null) {
+function extractCookieHeader(res) {
+  const setCookies = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
+  return setCookies.map((c) => c.split(';')[0]).filter(Boolean).join('; ');
+}
+
+async function api(method, urlPath, body = null, tokenOrCookie = null) {
   const headers = { 'Content-Type': 'application/json' };
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (tokenOrCookie) {
+    if (String(tokenOrCookie).includes('=')) {
+      headers.Cookie = tokenOrCookie;
+    } else {
+      headers.Authorization = `Bearer ${tokenOrCookie}`;
+    }
+  }
   const res = await fetch(`${baseUrl}${urlPath}`, {
     method,
     headers,
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
-  return { status: res.status, data };
+  const setCookies = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
+  return { status: res.status, data, setCookies, cookieHeader: extractCookieHeader(res) };
 }
 
 async function login(email, password = 'Password@123') {
   const res = await api('POST', '/api/auth/login', { email, password });
   assert.equal(res.status, 200, `Login failed for ${email}: ${JSON.stringify(res.data)}`);
-  return res.data;
+  assert.ok(res.cookieHeader.includes('nexus_access_token='), 'Login must set access token cookie');
+  return { ...res.data, token: res.cookieHeader, setCookies: res.setCookies };
 }
 
 test.before(async () => {
@@ -934,4 +947,54 @@ test('15. Dashboard summary is scoped: TM sees only own leads, RH sees downline 
   assert.ok(rhDash.data.stats.totalUsers < adminDash.data.stats.totalUsers);
   assert.ok(rhDash.data.stats.totalCities > 0);
   assert.ok(rhDash.data.stats.totalCities < adminDash.data.stats.totalCities);
+});
+
+test('16. Auth uses HttpOnly SameSite=Strict cookies with refresh rotation and server-side logout revocation', async () => {
+  // Unauthenticated /api/auth/session returns 200 without 401 console noise
+  const anonSession = await api('GET', '/api/auth/session');
+  assert.equal(anonSession.status, 200);
+  assert.equal(anonSession.data.authenticated, false);
+  assert.equal(anonSession.data.user, null);
+
+  const loginRes = await api('POST', '/api/auth/login', {
+    email: 'admin@company.com',
+    password: 'Password@123',
+  });
+  assert.equal(loginRes.status, 200);
+  assert.equal(loginRes.data.token, undefined, 'Raw JWT must not be exposed in login JSON response');
+
+  const accessCookie = loginRes.setCookies.find((c) => c.startsWith('nexus_access_token='));
+  const refreshCookie = loginRes.setCookies.find((c) => c.startsWith('nexus_refresh_token='));
+  assert.ok(accessCookie, 'Access cookie should be set');
+  assert.ok(refreshCookie, 'Refresh cookie should be set');
+  assert.match(accessCookie, /HttpOnly/i);
+  assert.match(accessCookie, /SameSite=Strict/i);
+  assert.match(refreshCookie, /HttpOnly/i);
+  assert.match(refreshCookie, /SameSite=Strict/i);
+
+  // Authenticated request works with HttpOnly access cookie
+  const meRes = await api('GET', '/api/auth/me', null, loginRes.cookieHeader);
+  assert.equal(meRes.status, 200);
+  assert.equal(meRes.data.user.email, 'admin@company.com');
+
+  // Refresh rotates the refresh token and issues new cookies
+  const refreshRes = await api('POST', '/api/auth/refresh', {}, loginRes.cookieHeader);
+  assert.equal(refreshRes.status, 200);
+  assert.ok(refreshRes.cookieHeader.includes('nexus_access_token='));
+  assert.ok(refreshRes.cookieHeader.includes('nexus_refresh_token='));
+  assert.notEqual(refreshRes.cookieHeader, loginRes.cookieHeader, 'Refresh token must rotate');
+
+  // Replaying the old (rotated) refresh token is rejected
+  const replayRes = await api('POST', '/api/auth/refresh', {}, loginRes.cookieHeader);
+  assert.equal(replayRes.status, 401);
+
+  // Logout revokes the active refresh token server-side and clears cookies
+  const logoutRes = await api('POST', '/api/auth/logout', {}, refreshRes.cookieHeader);
+  assert.equal(logoutRes.status, 200);
+  assert.ok(logoutRes.setCookies.some((c) => c.startsWith('nexus_access_token=;')));
+  assert.ok(logoutRes.setCookies.some((c) => c.startsWith('nexus_refresh_token=;')));
+
+  // Revoked refresh token can no longer mint new access tokens
+  const postLogoutRefresh = await api('POST', '/api/auth/refresh', {}, refreshRes.cookieHeader);
+  assert.equal(postLogoutRefresh.status, 401);
 });

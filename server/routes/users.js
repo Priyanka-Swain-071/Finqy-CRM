@@ -1,6 +1,6 @@
 const express = require('express');
 const { query, queryOne, execute } = require('../db');
-const { hashPassword, requireAuth, requirePermission } = require('../middleware/auth');
+const { hashPassword, requireAuth, requirePermission, revokeAllUserRefreshTokens } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/asyncHandler');
 
 const router = express.Router();
@@ -416,6 +416,9 @@ router.patch(
 
     const nextActive = req.body?.isActive ? 1 : 0;
     await execute('UPDATE users SET is_active = ?, updated_at = NOW() WHERE id = ?', [nextActive, userId]);
+    if (!nextActive) {
+      await revokeAllUserRefreshTokens(userId);
+    }
 
     const updated = await queryOne(`${USER_SELECT_SQL} WHERE u.id = ?`, [userId]);
     res.json({

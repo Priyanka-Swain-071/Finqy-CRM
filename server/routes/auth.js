@@ -1,6 +1,21 @@
 const express = require('express');
 const { query, queryOne } = require('../db');
-const { verifyPassword, signToken, loadAuthenticatedUser, requireAuth } = require('../middleware/auth');
+const {
+  ACCESS_COOKIE_NAME,
+  REFRESH_COOKIE_NAME,
+  parseCookies,
+  verifyPassword,
+  signToken,
+  verifyAccessToken,
+  createRefreshToken,
+  rotateRefreshToken,
+  revokeRefreshToken,
+  revokeAllUserRefreshTokens,
+  setAuthCookies,
+  clearAuthCookies,
+  loadAuthenticatedUser,
+  requireAuth,
+} = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/asyncHandler');
 const { getDownlineUserIds } = require('../services/hierarchy');
 
@@ -30,9 +45,115 @@ router.post(
       });
     }
 
+    const existingCookies = parseCookies(req.headers.cookie);
+    if (existingCookies[REFRESH_COOKIE_NAME]) {
+      await revokeRefreshToken(existingCookies[REFRESH_COOKIE_NAME]);
+    }
+
     const user = await loadAuthenticatedUser(userRow.id);
-    const token = signToken(user);
-    return res.json({ token, user });
+    const accessToken = signToken(user);
+    const refreshToken = await createRefreshToken(user.id);
+    setAuthCookies(req, res, accessToken, refreshToken);
+    return res.json({ user });
+  })
+);
+
+router.post(
+  '/refresh',
+  asyncHandler(async (req, res) => {
+    const cookies = parseCookies(req.headers.cookie);
+    const rawRefresh = cookies[REFRESH_COOKIE_NAME];
+    if (!rawRefresh) {
+      clearAuthCookies(req, res);
+      return res.status(401).json({ error: 'Refresh token missing. Please log in again.' });
+    }
+
+    const rotated = await rotateRefreshToken(rawRefresh);
+    if (!rotated) {
+      clearAuthCookies(req, res);
+      return res.status(401).json({ error: 'Refresh token is invalid, expired, or revoked.' });
+    }
+
+    const user = await loadAuthenticatedUser(rotated.userId);
+    if (!user || !user.isActive) {
+      await revokeAllUserRefreshTokens(rotated.userId);
+      clearAuthCookies(req, res);
+      return res.status(401).json({ error: 'User account is inactive or no longer exists.' });
+    }
+
+    const accessToken = signToken(user);
+    setAuthCookies(req, res, accessToken, rotated.refreshToken);
+    return res.json({ user });
+  })
+);
+
+router.post(
+  '/logout',
+  asyncHandler(async (req, res) => {
+    const cookies = parseCookies(req.headers.cookie);
+    if (cookies[REFRESH_COOKIE_NAME]) {
+      await revokeRefreshToken(cookies[REFRESH_COOKIE_NAME]);
+    }
+    clearAuthCookies(req, res);
+    return res.json({ message: 'Logged out successfully.' });
+  })
+);
+
+router.post(
+  '/logout-all',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    await revokeAllUserRefreshTokens(req.user.id);
+    clearAuthCookies(req, res);
+    return res.json({ message: 'All sessions have been revoked.' });
+  })
+);
+
+router.get(
+  '/session',
+  asyncHandler(async (req, res) => {
+    const cookies = parseCookies(req.headers.cookie);
+    let user = null;
+
+    const accessPayload = verifyAccessToken(cookies[ACCESS_COOKIE_NAME]);
+    if (accessPayload?.sub) {
+      const loaded = await loadAuthenticatedUser(accessPayload.sub);
+      if (loaded?.isActive) {
+        user = loaded;
+      }
+    }
+
+    if (!user && cookies[REFRESH_COOKIE_NAME]) {
+      const rotated = await rotateRefreshToken(cookies[REFRESH_COOKIE_NAME]);
+      if (rotated) {
+        const loaded = await loadAuthenticatedUser(rotated.userId);
+        if (loaded?.isActive) {
+          const accessToken = signToken(loaded);
+          setAuthCookies(req, res, accessToken, rotated.refreshToken);
+          user = loaded;
+        } else {
+          await revokeAllUserRefreshTokens(rotated.userId);
+          clearAuthCookies(req, res);
+        }
+      } else {
+        clearAuthCookies(req, res);
+      }
+    }
+
+    if (!user) {
+      return res.json({ authenticated: false, user: null, unreadNotifications: 0 });
+    }
+
+    const unreadRow = await queryOne(
+      'SELECT COUNT(*) AS count FROM notifications WHERE user_id = ? AND is_read = 0',
+      [user.id]
+    );
+
+    return res.json({
+      authenticated: true,
+      user,
+      unreadNotifications: unreadRow ? Number(unreadRow.count) : 0,
+    });
   })
 );
 

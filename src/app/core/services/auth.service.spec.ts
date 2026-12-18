@@ -59,18 +59,9 @@ describe('AuthService', () => {
     localStorage.clear();
   });
 
-  it('should start logged out when localStorage is empty', () => {
-    expect(service.isLoggedIn()).toBeFalse();
-    expect(service.currentUser()).toBeNull();
-    expect(service.isAdmin()).toBeFalse();
-    expect(service.isHr()).toBeFalse();
-    expect(service.canViewTeam()).toBeFalse();
-  });
-
-  it('should restore session from localStorage on creation', () => {
-    const admin = makeUser({ isAdmin: true, roleLevel: 1 });
-    localStorage.setItem('nexus_admin_token', 'jwt-token');
-    localStorage.setItem('nexus_admin_user', JSON.stringify(admin));
+  it('should start logged out and purge any legacy localStorage auth keys', () => {
+    localStorage.setItem('nexus_admin_token', 'legacy-jwt');
+    localStorage.setItem('nexus_admin_user', JSON.stringify(makeUser()));
 
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
@@ -80,36 +71,72 @@ describe('AuthService', () => {
         { provide: Router, useValue: routerSpy },
       ],
     });
-    const restored = TestBed.inject(AuthService);
+    const fresh = TestBed.inject(AuthService);
     httpMock = TestBed.inject(HttpTestingController);
 
-    expect(restored.isLoggedIn()).toBeTrue();
-    expect(restored.isAdmin()).toBeTrue();
-    expect(restored.canViewTeam()).toBeTrue();
-    expect(restored.canViewLeadVisibilityExplorer()).toBeTrue();
+    expect(fresh.isLoggedIn()).toBeFalse();
+    expect(fresh.currentUser()).toBeNull();
+    expect(fresh.isAdmin()).toBeFalse();
+    expect(fresh.isHr()).toBeFalse();
+    expect(fresh.canViewTeam()).toBeFalse();
+    expect(localStorage.getItem('nexus_admin_token')).toBeNull();
+    expect(localStorage.getItem('nexus_admin_user')).toBeNull();
   });
 
-  it('should log in, persist token/user, and refresh /api/auth/me', async () => {
+  it('should restore session via /api/auth/session on initializeSession', async () => {
+    const admin = makeUser({ isAdmin: true, roleLevel: 1 });
+    const initPromise = service.initializeSession();
+
+    const sessionReq = httpMock.expectOne('/api/auth/session');
+    expect(sessionReq.request.withCredentials).toBeTrue();
+    sessionReq.flush({ authenticated: true, user: admin, unreadNotifications: 4 });
+
+    await initPromise;
+
+    expect(service.isLoggedIn()).toBeTrue();
+    expect(service.isAdmin()).toBeTrue();
+    expect(service.canViewTeam()).toBeTrue();
+    expect(service.canViewLeadVisibilityExplorer()).toBeTrue();
+    expect(service.unreadNotifications()).toBe(4);
+  });
+
+  it('should stay logged out silently when /api/auth/session reports unauthenticated', async () => {
+    const initPromise = service.initializeSession();
+
+    const sessionReq = httpMock.expectOne('/api/auth/session');
+    expect(sessionReq.request.withCredentials).toBeTrue();
+    sessionReq.flush({ authenticated: false, user: null, unreadNotifications: 0 });
+
+    await initPromise;
+
+    expect(service.isLoggedIn()).toBeFalse();
+    expect(service.currentUser()).toBeNull();
+    expect(service.unreadNotifications()).toBe(0);
+  });
+
+  it('should log in via HttpOnly cookies without writing to localStorage and refresh /api/auth/me', async () => {
     const user = makeUser({ isHr: true });
     const loginPromise = service.login('hr@company.com', 'Password@123');
 
     const loginReq = httpMock.expectOne('/api/auth/login');
     expect(loginReq.request.method).toBe('POST');
+    expect(loginReq.request.withCredentials).toBeTrue();
     expect(loginReq.request.body).toEqual({ email: 'hr@company.com', password: 'Password@123' });
-    loginReq.flush({ token: 'abc-token', user });
+    loginReq.flush({ user });
 
     await Promise.resolve();
 
     const meReq = httpMock.expectOne('/api/auth/me');
     expect(meReq.request.method).toBe('GET');
+    expect(meReq.request.withCredentials).toBeTrue();
     meReq.flush({ user: { ...user, name: 'Refreshed User' }, unreadNotifications: 3 });
 
     const returned = await loginPromise;
     expect(returned.email).toBe('test@company.com');
-    expect(service.token()).toBe('abc-token');
     expect(service.currentUser()?.name).toBe('Refreshed User');
     expect(service.unreadNotifications()).toBe(3);
-    expect(localStorage.getItem('nexus_admin_token')).toBe('abc-token');
+    expect(localStorage.getItem('nexus_admin_token')).toBeNull();
+    expect(localStorage.getItem('nexus_admin_user')).toBeNull();
   });
 
   it('should evaluate module permissions for regular users and admins', async () => {
@@ -118,7 +145,7 @@ describe('AuthService', () => {
       permissions: { Lead: ['View', 'Update'], Team: [] },
     });
     const loginPromise = service.login('user@company.com', 'Password@123');
-    httpMock.expectOne('/api/auth/login').flush({ token: 't1', user: regularUser });
+    httpMock.expectOne('/api/auth/login').flush({ user: regularUser });
     await Promise.resolve();
     httpMock.expectOne('/api/auth/me').flush({ user: regularUser, unreadNotifications: 0 });
     await loginPromise;
@@ -131,7 +158,7 @@ describe('AuthService', () => {
 
     const adminUser = makeUser({ isAdmin: true, permissions: {} });
     const adminPromise = service.login('admin@company.com', 'Password@123');
-    httpMock.expectOne('/api/auth/login').flush({ token: 't2', user: adminUser });
+    httpMock.expectOne('/api/auth/login').flush({ user: adminUser });
     await Promise.resolve();
     httpMock.expectOne('/api/auth/me').flush({ user: adminUser, unreadNotifications: 0 });
     await adminPromise;
@@ -140,21 +167,25 @@ describe('AuthService', () => {
     expect(service.canAccessModule('Anything')).toBeTrue();
   });
 
-  it('should clear state and navigate to /login on logout', async () => {
+  it('should revoke session on server, clear state, and navigate to /login on logout', async () => {
     const user = makeUser();
     const p = service.login('a@b.com', 'pass');
-    httpMock.expectOne('/api/auth/login').flush({ token: 'tok', user });
+    httpMock.expectOne('/api/auth/login').flush({ user });
     await Promise.resolve();
     httpMock.expectOne('/api/auth/me').flush({ user, unreadNotifications: 2 });
     await p;
 
-    service.logout(true);
+    const logoutPromise = service.logout(true);
+    const logoutReq = httpMock.expectOne('/api/auth/logout');
+    expect(logoutReq.request.method).toBe('POST');
+    expect(logoutReq.request.withCredentials).toBeTrue();
+    logoutReq.flush({ message: 'Logged out successfully.' });
+
+    await logoutPromise;
 
     expect(service.isLoggedIn()).toBeFalse();
-    expect(service.token()).toBeNull();
     expect(service.currentUser()).toBeNull();
     expect(service.unreadNotifications()).toBe(0);
-    expect(localStorage.getItem('nexus_admin_token')).toBeNull();
     expect(routerSpy.navigate).toHaveBeenCalledWith(['/login']);
   });
 });

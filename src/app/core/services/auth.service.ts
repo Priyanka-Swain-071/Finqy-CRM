@@ -1,12 +1,13 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpContext } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthUser, DemoAccount, PermissionAction } from '../models/types';
+import { SILENT_AUTH_CHECK } from '../interceptors/auth.interceptor';
 
-const TOKEN_KEY = 'nexus_admin_token';
-const USER_KEY = 'nexus_admin_user';
+const LEGACY_TOKEN_KEY = 'nexus_admin_token';
+const LEGACY_USER_KEY = 'nexus_admin_user';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -14,13 +15,12 @@ export class AuthService {
   private readonly router = inject(Router);
   private readonly apiBase = environment.apiBaseUrl;
 
-  private readonly _token = signal<string | null>(localStorage.getItem(TOKEN_KEY));
-  private readonly _user = signal<AuthUser | null>(this.loadStoredUser());
+  private readonly _user = signal<AuthUser | null>(null);
+  private refreshInFlight: Promise<boolean> | null = null;
   readonly unreadNotifications = signal<number>(0);
 
-  readonly token = this._token.asReadonly();
   readonly currentUser = this._user.asReadonly();
-  readonly isLoggedIn = computed(() => Boolean(this._token() && this._user()));
+  readonly isLoggedIn = computed(() => Boolean(this._user()));
   readonly isAdmin = computed(() => Boolean(this._user()?.isAdmin));
   readonly isHr = computed(() => Boolean(this._user()?.isHr));
   readonly canViewTeam = computed(() => {
@@ -28,6 +28,10 @@ export class AuthService {
     return Boolean(u && (u.isAdmin || u.roleLevel > 1));
   });
   readonly canViewLeadVisibilityExplorer = computed(() => Boolean(this._user()?.isAdmin));
+
+  constructor() {
+    this.purgeLegacyStorage();
+  }
 
   hasPermission(moduleName: string, action: PermissionAction): boolean {
     const user = this._user();
@@ -45,34 +49,61 @@ export class AuthService {
     return Array.isArray(actions) && actions.length > 0;
   }
 
-  private loadStoredUser(): AuthUser | null {
+  private purgeLegacyStorage(): void {
     try {
-      const raw = localStorage.getItem(USER_KEY);
-      return raw ? (JSON.parse(raw) as AuthUser) : null;
+      localStorage.removeItem(LEGACY_TOKEN_KEY);
+      localStorage.removeItem(LEGACY_USER_KEY);
     } catch {
-      return null;
+      // Ignore storage access errors
+    }
+  }
+
+  async initializeSession(): Promise<void> {
+    const silentContext = new HttpContext().set(SILENT_AUTH_CHECK, true);
+    try {
+      const res = await firstValueFrom(
+        this.http.get<{ authenticated: boolean; user: AuthUser | null; unreadNotifications: number }>(
+          `${this.apiBase}/auth/session`,
+          {
+            withCredentials: true,
+            context: silentContext,
+          }
+        )
+      );
+      if (res.authenticated && res.user) {
+        this._user.set(res.user);
+        this.unreadNotifications.set(res.unreadNotifications);
+      } else {
+        this._user.set(null);
+        this.unreadNotifications.set(0);
+      }
+    } catch {
+      this._user.set(null);
+      this.unreadNotifications.set(0);
     }
   }
 
   async login(email: string, password: string): Promise<AuthUser> {
     const res = await firstValueFrom(
-      this.http.post<{ token: string; user: AuthUser }>(`${this.apiBase}/auth/login`, { email, password })
+      this.http.post<{ user: AuthUser }>(
+        `${this.apiBase}/auth/login`,
+        { email, password },
+        { withCredentials: true }
+      )
     );
-    localStorage.setItem(TOKEN_KEY, res.token);
-    localStorage.setItem(USER_KEY, JSON.stringify(res.user));
-    this._token.set(res.token);
     this._user.set(res.user);
     await this.refreshMe();
     return res.user;
   }
 
   async refreshMe(): Promise<void> {
-    if (!this._token()) return;
+    if (!this._user()) return;
     try {
       const res = await firstValueFrom(
-        this.http.get<{ user: AuthUser; unreadNotifications: number }>(`${this.apiBase}/auth/me`)
+        this.http.get<{ user: AuthUser; unreadNotifications: number }>(`${this.apiBase}/auth/me`, {
+          withCredentials: true,
+        })
       );
-      localStorage.setItem(USER_KEY, JSON.stringify(res.user));
       this._user.set(res.user);
       this.unreadNotifications.set(res.unreadNotifications);
     } catch {
@@ -80,21 +111,53 @@ export class AuthService {
     }
   }
 
+  async refreshSession(): Promise<boolean> {
+    if (this.refreshInFlight) {
+      return this.refreshInFlight;
+    }
+
+    this.refreshInFlight = firstValueFrom(
+      this.http.post<{ user: AuthUser }>(`${this.apiBase}/auth/refresh`, {}, { withCredentials: true })
+    )
+      .then((res) => {
+        this._user.set(res.user);
+        return true;
+      })
+      .catch(() => false)
+      .finally(() => {
+        this.refreshInFlight = null;
+      });
+
+    return this.refreshInFlight;
+  }
+
   async getDemoAccounts(): Promise<{ defaultPassword: string; accounts: DemoAccount[] }> {
     return firstValueFrom(
-      this.http.get<{ defaultPassword: string; accounts: DemoAccount[] }>(`${this.apiBase}/auth/demo-accounts`)
+      this.http.get<{ defaultPassword: string; accounts: DemoAccount[] }>(
+        `${this.apiBase}/auth/demo-accounts`,
+        { withCredentials: true }
+      )
     );
   }
 
-  logout(redirect = true): void {
-    localStorage.removeItem(TOKEN_KEY);
-    localStorage.removeItem(USER_KEY);
-    this._token.set(null);
+  clearSession(redirect = true): void {
+    this.purgeLegacyStorage();
     this._user.set(null);
     this.unreadNotifications.set(0);
     if (redirect) {
       this.router.navigate(['/login']);
     }
   }
-}
 
+  async logout(redirect = true): Promise<void> {
+    try {
+      await firstValueFrom(
+        this.http.post<{ message: string }>(`${this.apiBase}/auth/logout`, {}, { withCredentials: true })
+      );
+    } catch {
+      // Always clear local session even if server request fails
+    } finally {
+      this.clearSession(redirect);
+    }
+  }
+}

@@ -1,28 +1,54 @@
-import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
+import { HttpContext, HttpContextToken, HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { catchError, throwError } from 'rxjs';
+import { catchError, from, switchMap, throwError } from 'rxjs';
 import { AuthService } from '../services/auth.service';
 import { ToastService } from '../services/toast.service';
+
+export const SILENT_AUTH_CHECK = new HttpContextToken<boolean>(() => false);
+const RETRY_AFTER_REFRESH = new HttpContextToken<boolean>(() => false);
+
+function isAuthLifecycleUrl(url: string): boolean {
+  return (
+    url.includes('/auth/login') ||
+    url.includes('/auth/refresh') ||
+    url.includes('/auth/logout')
+  );
+}
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);
   const toast = inject(ToastService);
 
-  const token = auth.token();
-  const cloned = token
-    ? req.clone({
-        setHeaders: { Authorization: `Bearer ${token}` },
-      })
-    : req;
+  const cloned = req.clone({ withCredentials: true });
 
   return next(cloned).pipe(
     catchError((err: HttpErrorResponse) => {
-      if (err.status === 401 && !req.url.includes('/api/auth/login')) {
-        toast.warning('Session Expired', 'Please log in again to continue.');
-        auth.logout(true);
+      const isSilent = req.context.get(SILENT_AUTH_CHECK);
+      const alreadyRetried = req.context.get(RETRY_AFTER_REFRESH);
+
+      if (err.status !== 401 || isAuthLifecycleUrl(req.url) || isSilent) {
+        return throwError(() => err);
       }
-      return throwError(() => err);
+
+      if (alreadyRetried) {
+        toast.warning('Session Expired', 'Please log in again to continue.');
+        auth.clearSession(true);
+        return throwError(() => err);
+      }
+
+      return from(auth.refreshSession()).pipe(
+        switchMap((refreshed) => {
+          if (refreshed) {
+            const retried = cloned.clone({
+              context: new HttpContext().set(RETRY_AFTER_REFRESH, true),
+            });
+            return next(retried);
+          }
+          toast.warning('Session Expired', 'Please log in again to continue.');
+          auth.clearSession(true);
+          return throwError(() => err);
+        })
+      );
     })
   );
 };
-

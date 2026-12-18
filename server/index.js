@@ -31,6 +31,7 @@ async function createApp() {
   app.use(
     cors({
       origin: allowedOrigins.length === 1 ? allowedOrigins[0] : allowedOrigins,
+      credentials: true,
     })
   );
   app.use(express.json({ limit: '1mb' }));

@@ -1,16 +1,130 @@
+const crypto = require('node:crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { queryOne } = require('../db');
+const { queryOne, execute } = require('../db');
 const { parsePermissions, hasPermission } = require('../services/permissions');
 
 const JWT_SECRET =
   process.env.JWT_SECRET ||
   (process.env.NODE_ENV === 'production'
     ? (() => {
-        throw new Error('JWT_SECRET environment variable must be set in production.');
-      })()
+      throw new Error('JWT_SECRET environment variable must be set in production.');
+    })()
     : 'admin-panel-angular19-dev-secret-2026');
-const JWT_EXPIRES_IN = '12h';
+const ACCESS_TOKEN_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '15m';
+const ACCESS_COOKIE_NAME = 'nexus_access_token';
+const REFRESH_COOKIE_NAME = 'nexus_refresh_token';
+const ACCESS_COOKIE_MAX_AGE_MS = 15 * 60 * 1000;
+const REFRESH_TOKEN_TTL_DAYS = Math.max(1, Number(process.env.REFRESH_TOKEN_TTL_DAYS || 7));
+const REFRESH_COOKIE_MAX_AGE_MS = REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000;
+
+function parseCookies(cookieHeader) {
+  const cookies = {};
+  if (!cookieHeader || typeof cookieHeader !== 'string') return cookies;
+  for (const part of cookieHeader.split(';')) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx === -1) continue;
+    const key = part.slice(0, eqIdx).trim();
+    const val = part.slice(eqIdx + 1).trim();
+    if (!key) continue;
+    try {
+      cookies[key] = decodeURIComponent(val);
+    } catch {
+      cookies[key] = val;
+    }
+  }
+  return cookies;
+}
+
+function shouldUseSecureCookies(req) {
+  if (process.env.COOKIE_SECURE !== undefined) {
+    return process.env.COOKIE_SECURE === 'true';
+  }
+  return (
+    process.env.NODE_ENV === 'production' ||
+    Boolean(req?.secure) ||
+    req?.headers?.['x-forwarded-proto'] === 'https'
+  );
+}
+
+function setAuthCookies(req, res, accessToken, refreshToken) {
+  const secure = shouldUseSecureCookies(req);
+  res.cookie(ACCESS_COOKIE_NAME, accessToken, {
+    httpOnly: true,
+    secure,
+    sameSite: 'strict',
+    path: '/api',
+    maxAge: ACCESS_COOKIE_MAX_AGE_MS,
+  });
+  if (refreshToken) {
+    res.cookie(REFRESH_COOKIE_NAME, refreshToken, {
+      httpOnly: true,
+      secure,
+      sameSite: 'strict',
+      path: '/api/auth',
+      maxAge: REFRESH_COOKIE_MAX_AGE_MS,
+    });
+  }
+}
+
+function clearAuthCookies(req, res) {
+  const secure = shouldUseSecureCookies(req);
+  res.clearCookie(ACCESS_COOKIE_NAME, {
+    httpOnly: true,
+    secure,
+    sameSite: 'strict',
+    path: '/api',
+  });
+  res.clearCookie(REFRESH_COOKIE_NAME, {
+    httpOnly: true,
+    secure,
+    sameSite: 'strict',
+    path: '/api/auth',
+  });
+}
+
+function hashToken(rawToken) {
+  return crypto.createHash('sha256').update(String(rawToken)).digest('hex');
+}
+
+async function createRefreshToken(userId) {
+  const rawToken = crypto.randomBytes(48).toString('hex');
+  const tokenHash = hashToken(rawToken);
+  await execute(
+    `INSERT INTO refresh_tokens (user_id, token_hash, expires_at)
+     VALUES (?, ?, DATE_ADD(NOW(), INTERVAL ? DAY))`,
+    [userId, tokenHash, REFRESH_TOKEN_TTL_DAYS]
+  );
+  return rawToken;
+}
+
+async function rotateRefreshToken(rawToken) {
+  if (!rawToken) return null;
+  const tokenHash = hashToken(rawToken);
+  const existing = await queryOne(
+    `SELECT id, user_id
+     FROM refresh_tokens
+     WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > NOW()`,
+    [tokenHash]
+  );
+  if (!existing) return null;
+
+  await execute('UPDATE refresh_tokens SET revoked_at = NOW() WHERE id = ?', [existing.id]);
+  const newRefreshToken = await createRefreshToken(existing.user_id);
+  return { userId: existing.user_id, refreshToken: newRefreshToken };
+}
+
+async function revokeRefreshToken(rawToken) {
+  if (!rawToken) return;
+  const tokenHash = hashToken(rawToken);
+  await execute('UPDATE refresh_tokens SET revoked_at = NOW() WHERE token_hash = ? AND revoked_at IS NULL', [
+    tokenHash,
+  ]);
+}
+
+async function revokeAllUserRefreshTokens(userId) {
+  await execute('UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = ? AND revoked_at IS NULL', [userId]);
+}
 
 function hashPassword(plainPassword) {
   return bcrypt.hashSync(plainPassword, 10);
@@ -21,7 +135,16 @@ function verifyPassword(plainPassword, passwordHash) {
 }
 
 function signToken(user) {
-  return jwt.sign({ sub: user.id }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+  return jwt.sign({ sub: user.id }, JWT_SECRET, { expiresIn: ACCESS_TOKEN_EXPIRES_IN });
+}
+
+function verifyAccessToken(token) {
+  if (!token) return null;
+  try {
+    return jwt.verify(token, JWT_SECRET);
+  } catch {
+    return null;
+  }
 }
 
 async function loadAuthenticatedUser(userId) {
@@ -66,8 +189,10 @@ async function loadAuthenticatedUser(userId) {
 }
 
 async function requireAuth(req, res, next) {
+  const cookies = parseCookies(req.headers.cookie);
   const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : null;
+  const bearerToken = header.startsWith('Bearer ') ? header.slice(7).trim() : null;
+  const token = cookies[ACCESS_COOKIE_NAME] || bearerToken;
   if (!token) {
     return res.status(401).json({ error: 'Authentication required. Please log in.' });
   }
@@ -123,9 +248,19 @@ function requirePermission(moduleName, actionName) {
 }
 
 module.exports = {
+  ACCESS_COOKIE_NAME,
+  REFRESH_COOKIE_NAME,
+  parseCookies,
+  setAuthCookies,
+  clearAuthCookies,
+  createRefreshToken,
+  rotateRefreshToken,
+  revokeRefreshToken,
+  revokeAllUserRefreshTokens,
   hashPassword,
   verifyPassword,
   signToken,
+  verifyAccessToken,
   loadAuthenticatedUser,
   requireAuth,
   requireAdmin,
