@@ -1,9 +1,9 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { CommonModule, Location } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { EMPTY, of } from 'rxjs';
+import { EMPTY, Subject, of } from 'rxjs';
 import { catchError, distinctUntilChanged, finalize, map, switchMap } from 'rxjs/operators';
 import { ApiService } from '../../core/services/api.service';
 import { ToastService } from '../../core/services/toast.service';
@@ -40,7 +40,8 @@ export class MyTeamComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly toast = inject(ToastService);
   private readonly route = inject(ActivatedRoute);
-  private readonly router = inject(Router);
+  private readonly location = inject(Location);
+  private readonly detailTrigger$ = new Subject<number | null>();
 
   readonly viewMode = signal<'tree' | 'list'>('tree');
   readonly loading = signal(false);
@@ -80,6 +81,7 @@ export class MyTeamComponent implements OnInit {
     directReports: TeamMember[];
     totalSubordinates: number;
   } | null>(null);
+  readonly detailLoading = signal(false);
   readonly scopeError = signal<string | null>(null);
 
   readonly columns: TableColumn[] = [
@@ -120,18 +122,18 @@ export class MyTeamComponent implements OnInit {
         }
       });
 
-    this.route.paramMap
+    this.detailTrigger$
       .pipe(
-        map((params) => params.get('id')),
-        distinctUntilChanged(),
-        switchMap((idParam) => {
-          if (!idParam) {
+        switchMap((userId) => {
+          if (!userId) {
+            this.detailLoading.set(false);
             this.selectedMember.set(null);
             this.scopeError.set(null);
             return of(null);
           }
+          this.detailLoading.set(true);
           this.scopeError.set(null);
-          return this.api.getTeamUserDetail$(Number(idParam)).pipe(
+          return this.api.getTeamUserDetail$(userId).pipe(
             catchError((err: unknown) => {
               this.selectedMember.set(null);
               const msg =
@@ -140,7 +142,8 @@ export class MyTeamComponent implements OnInit {
               this.scopeError.set(msg);
               this.toast.error('Out of Downline Scope', msg);
               return of(null);
-            })
+            }),
+            finalize(() => this.detailLoading.set(false))
           );
         }),
         takeUntilDestroyed()
@@ -148,7 +151,18 @@ export class MyTeamComponent implements OnInit {
       .subscribe((res) => {
         if (res) {
           this.selectedMember.set(res);
+          this.scrollToTop();
         }
+      });
+
+    this.route.paramMap
+      .pipe(
+        map((params) => params.get('id')),
+        distinctUntilChanged(),
+        takeUntilDestroyed()
+      )
+      .subscribe((idParam) => {
+        this.detailTrigger$.next(idParam ? Number(idParam) : null);
       });
   }
 
@@ -163,14 +177,42 @@ export class MyTeamComponent implements OnInit {
     this.locations.set(lRes.items);
   }
 
+  async refreshTeam(): Promise<void> {
+    this.loading.set(true);
+    try {
+      const [res] = await Promise.all([
+        this.api.getMyTeam(this.teamQuery()),
+        new Promise((r) => setTimeout(r, 300)),
+      ]);
+      this.teamData.set(res);
+      if (!this.managerFilter()) {
+        this.scopeManagers.set(res.flatList.filter((m) => m.roleLevel > 1));
+      }
+    } catch {
+      this.toast.error('Team Load Error', 'Could not refresh team downline.');
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  private scrollToTop(): void {
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      document.documentElement.scrollTo({ top: 0, behavior: 'smooth' });
+      document.body.scrollTo({ top: 0, behavior: 'smooth' });
+      document.querySelector('.page-content')?.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  }
+
   openMember(id: number): void {
-    this.router.navigate(['/my-team', id]);
+    this.location.replaceState(`/my-team/${id}`);
+    this.detailTrigger$.next(id);
+    this.scrollToTop();
   }
 
   clearDetailSelection(): void {
-    this.selectedMember.set(null);
-    this.scopeError.set(null);
-    this.router.navigate(['/my-team']);
+    this.detailTrigger$.next(null);
+    this.location.replaceState('/my-team');
   }
 
   isExpanded(id: number): boolean {

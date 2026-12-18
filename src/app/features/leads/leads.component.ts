@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EMPTY, Subject } from 'rxjs';
-import { catchError, debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
+import { catchError, debounceTime, distinctUntilChanged, finalize, switchMap } from 'rxjs/operators';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { ModalService } from '../../core/services/modal.service';
@@ -60,18 +60,22 @@ export class LeadsComponent implements OnInit {
   readonly selectedSalesId = signal<number | null>(null);
   readonly selectedLookupCityId = signal<number | null>(null);
   readonly lookup = signal<LeadVisibilityLookup | null>(null);
+  readonly lookupLoading = signal(false);
 
   private readonly lookupTrigger$ = new Subject<{ salesUserId: number; cityId: number | null }>();
 
   constructor() {
     this.lookupTrigger$
       .pipe(
-        debounceTime(150),
+        debounceTime(180),
         distinctUntilChanged(
           (a, b) => a.salesUserId === b.salesUserId && a.cityId === b.cityId
         ),
         switchMap(({ salesUserId, cityId }) =>
-          this.api.lookupLeadVisibility$(salesUserId, cityId).pipe(catchError(() => EMPTY))
+          this.api.lookupLeadVisibility$(salesUserId, cityId).pipe(
+            catchError(() => EMPTY),
+            finalize(() => this.lookupLoading.set(false))
+          )
         ),
         takeUntilDestroyed()
       )
@@ -233,10 +237,13 @@ export class LeadsComponent implements OnInit {
     await this.loadLeads();
   }
 
-  async loadLeads(): Promise<void> {
+  async loadLeads(showFeedback = false): Promise<void> {
     this.loading.set(true);
     try {
-      const res = await this.api.getLeads();
+      const [res] = await Promise.all([
+        this.api.getLeads(),
+        showFeedback ? new Promise((r) => setTimeout(r, 300)) : Promise.resolve(),
+      ]);
       this.leads.set(res.leads);
       this.salesUsers.set(res.salesUsers);
       this.assignableSalesUsers.set(res.assignableSalesUsers);
@@ -273,6 +280,7 @@ export class LeadsComponent implements OnInit {
   }
 
   runLookup(salesUserId: number, cityId: number | null): void {
+    this.lookupLoading.set(true);
     this.lookupTrigger$.next({ salesUserId, cityId });
   }
 

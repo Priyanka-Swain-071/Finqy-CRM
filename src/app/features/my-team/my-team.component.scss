@@ -247,3 +247,71 @@
 }
 .sub-text { margin: 2px 0 0; font-size: 0.8rem; color: var(--text-muted); }
 .empty-msg { text-align: center; padding: 32px; color: var(--text-muted); }
+
+.spin {
+  display: inline-flex;
+  animation: team-spin 0.75s linear infinite;
+}
+
+@keyframes team-spin {
+  to { transform: rotate(360deg); }
+}
+
+.t-skeleton {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+}
+
+.sk-avatar,
+.sk-bar {
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--skeleton-base) 25%,
+    var(--skeleton-highlight) 50%,
+    var(--skeleton-base) 75%
+  );
+  background-size: 200% 100%;
+  animation: team-shimmer 1.1s infinite;
+}
+
+.sk-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+
+.sk-stack {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sk-lg { width: 42%; height: 22px; margin: 4px 0; }
+.sk-md { width: 55%; height: 12px; }
+.sk-sm { width: 72%; height: 10px; }
+
+.detail-sk-head {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sk-title { width: 190px; max-width: 65%; height: 18px; }
+.sk-sub { width: 280px; max-width: 85%; height: 12px; }
+.sk-label { width: 48%; height: 10px; margin-bottom: 8px; }
+.sk-val { width: 76%; height: 14px; }
+
+@keyframes team-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}

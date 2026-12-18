@@ -211,10 +211,13 @@ export class RolesComponent implements OnInit {
     await this.loadRoles();
   }
 
-  async loadRoles(): Promise<void> {
+  async loadRoles(showFeedback = false): Promise<void> {
     this.loading.set(true);
     try {
-      const res = await this.api.getRolesTree();
+      const [res] = await Promise.all([
+        this.api.getRolesTree(),
+        showFeedback ? new Promise((r) => setTimeout(r, 300)) : Promise.resolve(),
+      ]);
       this.treeRoots.set(res.roots);
       this.roles.set(res.flat);
       if (res.permissionCatalog) {

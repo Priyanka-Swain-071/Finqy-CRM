@@ -23,14 +23,26 @@
         Levels are computed bottom-up (Leaf = L1, Parent = 1 + max child level). Click any node to edit.
       </p>
     </div>
-    <button type="button" class="btn btn-secondary btn-sm" (click)="loadRoles()">
-      <app-icon name="refresh" [size]="14" />
-      Refresh
+    <button type="button" class="btn btn-secondary btn-sm" [disabled]="loading()" (click)="loadRoles(true)">
+      <app-icon name="refresh" [size]="14" [class.spin]="loading()" />
+      {{ loading() ? 'Refreshing...' : 'Refresh' }}
     </button>
   </div>
   <div class="card-body tree-canvas">
-    @for (root of treeRoots(); track root.id) {
-    <ng-container *ngTemplateOutlet="roleNodeTpl; context: { $implicit: root, depth: 0 }" />
+    @if (loading()) {
+      @for (indent of [0, 24, 48, 72]; track indent) {
+        <div class="tree-skeleton-node" [style.margin-left.px]="indent">
+          <div class="sk-pill"></div>
+          <div class="sk-lines">
+            <div class="sk-line wide"></div>
+            <div class="sk-line narrow"></div>
+          </div>
+        </div>
+      }
+    } @else {
+      @for (root of treeRoots(); track root.id) {
+      <ng-container *ngTemplateOutlet="roleNodeTpl; context: { $implicit: root, depth: 0 }" />
+      }
     }
   </div>
 </div>

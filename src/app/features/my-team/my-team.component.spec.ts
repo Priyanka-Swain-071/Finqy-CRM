@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { Location } from '@angular/common';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
 import { BehaviorSubject, of } from 'rxjs';
@@ -127,11 +128,13 @@ describe('MyTeamComponent', () => {
     expect(comp.initials('Priya Nair')).toBe('PN');
   });
 
-  it('should navigate when openMember is called', () => {
+  it('should load member detail and update URL in-place when openMember is called', () => {
     const fixture = TestBed.createComponent(MyTeamComponent);
-    const navSpy = spyOn(router, 'navigate');
+    const location = TestBed.inject(Location);
+    const replaceSpy = spyOn(location, 'replaceState');
 
     fixture.componentInstance.openMember(6);
-    expect(navSpy).toHaveBeenCalledWith(['/my-team', 6]);
+    expect(replaceSpy).toHaveBeenCalledWith('/my-team/6');
+    expect(apiSpy.getTeamUserDetail$).toHaveBeenCalledWith(6);
   });
 });

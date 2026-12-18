@@ -46,28 +46,78 @@
   </div>
 }
 
-@if (selectedMember(); as detail) {
+@if (detailLoading()) {
   <div class="card detail-card animate-in">
     <div class="card-header">
-      <div>
-        <h3>{{ detail.user.name }}</h3>
-        <p class="sub-text">
-          {{ detail.user.roleName }} · {{ detail.user.team }} · {{ detail.user.mappedLabel }}
-        </p>
+      <div class="detail-sk-head">
+        <div class="sk-bar sk-title"></div>
+        <div class="sk-bar sk-sub"></div>
       </div>
       <button type="button" class="btn btn-secondary btn-sm" (click)="clearDetailSelection()">
         Close Detail
       </button>
     </div>
     <div class="card-body detail-grid">
-      <div class="d-box"><label>Email</label><span>{{ detail.user.email }}</span></div>
-      <div class="d-box"><label>Phone</label><span>{{ detail.user.phone }}</span></div>
-      <div class="d-box"><label>Reporting Manager</label><span>{{ detail.user.reportingToName || 'Top Level' }}</span></div>
-      <div class="d-box"><label>Downline Size</label><span>{{ detail.totalSubordinates }} subordinate(s)</span></div>
+      @for (item of [1, 2, 3, 4]; track item) {
+        <div class="d-box">
+          <div class="sk-bar sk-label"></div>
+          <div class="sk-bar sk-val"></div>
+        </div>
+      }
     </div>
   </div>
+} @else {
+  @if (selectedMember(); as detail) {
+    <div class="card detail-card animate-in">
+      <div class="card-header">
+        <div>
+          <h3>{{ detail.user.name }}</h3>
+          <p class="sub-text">
+            {{ detail.user.roleName }} · {{ detail.user.team }} · {{ detail.user.mappedLabel }}
+          </p>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" (click)="clearDetailSelection()">
+          Close Detail
+        </button>
+      </div>
+      <div class="card-body detail-grid">
+        <div class="d-box"><label>Email</label><span>{{ detail.user.email }}</span></div>
+        <div class="d-box"><label>Phone</label><span>{{ detail.user.phone }}</span></div>
+        <div class="d-box"><label>Reporting Manager</label><span>{{ detail.user.reportingToName || 'Top Level' }}</span></div>
+        <div class="d-box"><label>Downline Size</label><span>{{ detail.totalSubordinates }} subordinate(s)</span></div>
+      </div>
+    </div>
+  }
 }
 
+@if (loading() && !teamData()) {
+  <div class="summary-strip">
+    @for (card of [1, 2, 3, 4, 5, 6]; track card) {
+      <div class="sum-card">
+        <div class="sk-bar sk-sm"></div>
+        <div class="sk-bar sk-lg"></div>
+        <div class="sk-bar sk-md"></div>
+      </div>
+    }
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h3>Reporting Downline Tree</h3>
+    </div>
+    <div class="card-body tree-container">
+      @for (indent of [0, 20, 40, 60]; track indent) {
+        <div class="t-skeleton" [style.margin-left.px]="indent">
+          <div class="sk-avatar"></div>
+          <div class="sk-stack">
+            <div class="sk-bar sk-md"></div>
+            <div class="sk-bar sk-sm"></div>
+          </div>
+        </div>
+      }
+    </div>
+  </div>
+} @else {
 @if (teamData(); as data) {
   <div class="summary-strip">
     <div class="sum-card total">
@@ -138,12 +188,28 @@
     <div class="card">
       <div class="card-header">
         <h3>Reporting Downline Tree</h3>
+        <button type="button" class="btn btn-secondary btn-sm" [disabled]="loading()" (click)="refreshTeam()">
+          <app-icon name="refresh" [size]="14" [class.spin]="loading()" />
+          {{ loading() ? 'Refreshing...' : 'Refresh' }}
+        </button>
       </div>
       <div class="card-body tree-container">
-        @for (node of data.tree; track node.id) {
-          <ng-container *ngTemplateOutlet="teamNodeTpl; context: { $implicit: node, depth: 0 }" />
-        } @empty {
-          <div class="empty-msg">No team members found in your scope.</div>
+        @if (loading()) {
+          @for (indent of [0, 20, 40, 60]; track indent) {
+            <div class="t-skeleton" [style.margin-left.px]="indent">
+              <div class="sk-avatar"></div>
+              <div class="sk-stack">
+                <div class="sk-bar sk-md"></div>
+                <div class="sk-bar sk-sm"></div>
+              </div>
+            </div>
+          }
+        } @else {
+          @for (node of data.tree; track node.id) {
+            <ng-container *ngTemplateOutlet="teamNodeTpl; context: { $implicit: node, depth: 0 }" />
+          } @empty {
+            <div class="empty-msg">No team members found in your scope.</div>
+          }
         }
       </div>
     </div>
@@ -239,4 +305,5 @@
       </ng-template>
     </app-data-table>
   }
+}
 }
