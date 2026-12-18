@@ -163,8 +163,14 @@ body {
   color: var(--text-main);
   background: var(--bg-app);
   overflow-x: hidden;
-  transition: background-color 0.2s ease, color 0.2s ease;
   -webkit-font-smoothing: antialiased;
+}
+
+html.theme-switching,
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
 }
 
 input,

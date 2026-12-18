@@ -12,6 +12,7 @@ export class ThemeService {
   private readonly _theme = signal<ThemeMode>('light');
   readonly theme = this._theme.asReadonly();
   readonly isDark = computed(() => this._theme() === 'dark');
+  private themeSwitchFrame: number | null = null;
 
   constructor() {
     effect(() => {
@@ -54,8 +55,17 @@ export class ThemeService {
   }
 
   private applyToDocument(mode: ThemeMode): void {
-    if (typeof document !== 'undefined') {
-      document.documentElement.setAttribute('data-theme', mode);
+    if (typeof document === 'undefined') return;
+    const root = document.documentElement;
+    root.classList.add('theme-switching');
+    root.setAttribute('data-theme', mode);
+    void root.offsetHeight;
+    if (this.themeSwitchFrame !== null) {
+      cancelAnimationFrame(this.themeSwitchFrame);
     }
+    this.themeSwitchFrame = requestAnimationFrame(() => {
+      root.classList.remove('theme-switching');
+      this.themeSwitchFrame = null;
+    });
   }
 }
